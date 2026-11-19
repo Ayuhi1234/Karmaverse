@@ -14,6 +14,7 @@ import { showAlert } from '../utils/alert';
 import { REDEEM_INFO_MESSAGE } from '../utils/redeemInfo';
 import { trackEvent } from '../utils/analytics';
 import { LedgerType, PICKUP_RATE, rupeesFor, formatRupees } from '../utils/streakTiers';
+import { formatNumber } from '../utils/numberFormat';
 import { StatusBarFiller } from '../components/shared/StatusBarFiller';
 
 const MIN_COINS = 10;
@@ -163,7 +164,7 @@ export function RedeemScreen({ navigation, route }: any) {
           <View style={styles.balancePill}>
             <KarmaCoin size={22} />
             <Text style={styles.balanceText}>
-              {isBalanceLoading ? '...' : balance.toLocaleString()} available
+              {isBalanceLoading ? '...' : formatNumber(balance)} available
             </Text>
           </View>
           <Text style={styles.rateNote}>
