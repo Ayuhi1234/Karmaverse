@@ -50,8 +50,12 @@ export function BookingDetailsScreen({ navigation, route }: any) {
   const rawId = bookingId || FALLBACK.id;
   const shortId = rawId.length > 10 ? `#${rawId.substring(0, 8).toUpperCase()}` : rawId;
 
-  const mainCat = passed?.categories?.[0]?.subCategory || passed?.categories?.[0]?.category || FALLBACK.wasteType;
-  const wasteType = passed?.categories?.length > 1 ? `${mainCat} +${passed.categories.length - 1}` : (mainCat || FALLBACK.wasteType);
+  // Every item with its own quantity ("Newspaper × 2"), not just the first one.
+  const itemSrc = fullBooking ? { ...passed, ...fullBooking } : passed;
+  const items: { name: string; qty: number }[] = (Array.isArray(itemSrc?.categories) ? itemSrc.categories : [])
+    .map((c: any) => ({ name: String(c?.subCategory || c?.category || '').trim(), qty: Math.max(1, Number(c?.quantity) || 1) }))
+    .filter((i: { name: string }) => i.name);
+  const wasteType = items.length ? items[0].name : FALLBACK.wasteType;
 
   const addressText = typeof passed?.address === 'object'
     ? (passed.address?.fullAddress || FALLBACK.address)
@@ -127,8 +131,12 @@ export function BookingDetailsScreen({ navigation, route }: any) {
           {/* Details Grid */}
           <View style={styles.detailsGrid}>
             <View style={styles.gridItem}>
-              <Text style={styles.gridLabel}>Item type</Text>
-              <Text style={styles.gridValue}>{booking.wasteType}</Text>
+              <Text style={styles.gridLabel}>{items.length > 1 ? 'Items' : 'Item type'}</Text>
+              {items.length ? items.map((i, idx) => (
+                <Text key={`${i.name}-${idx}`} style={[styles.gridValue, idx > 0 && styles.itemLine]}>
+                  {i.name} × {i.qty}
+                </Text>
+              )) : <Text style={styles.gridValue}>{booking.wasteType}</Text>}
             </View>
             <View style={styles.gridItem}>
               <Text style={styles.gridLabel}>Est. coins</Text>
@@ -272,6 +280,7 @@ const useStyles = makeStyles((c) => ({
 
   detailsGrid: { flexDirection: 'row', gap: 8 },
   gridItem: { flex: 1 },
+  itemLine: { marginTop: 4 },
   gridLabel: { fontSize: 11, color: c.textFaint, fontWeight: '600', marginBottom: 4 },
   gridValue: { fontSize: 15, color: c.text, fontWeight: '800' },
   coinsRow: { flexDirection: 'row', alignItems: 'center' },
