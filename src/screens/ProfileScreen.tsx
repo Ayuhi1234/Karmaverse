@@ -24,6 +24,9 @@ import { accountService } from '../services/account';
 import { AddressSearch, AddressDetails } from '../components/shared/AddressSearch';
 import { authService } from '../services/auth';
 import * as Location from 'expo-location';
+import { setToken } from '../utils/tokenStore';
+import { OtpInput } from '../components/shared/OtpInput';
+import { useUserSocket } from '../context/UserSocketContext';
 import { useTheme, makeStyles } from '../theme';
 import { isDiwaliSeason, isChildrensDay } from '../utils/festive';
 import { KidsBackdrop, KidsHeaderDecor, KidsRainbowBorder } from '../components/festive/ChildrensDay';
@@ -184,7 +187,21 @@ export function ProfileScreen({ navigation }: any) {
 
   // Modal State
   const [modalVisible, setModalVisible] = useState(false);
-  const [flowStep, setFlowStep] = useState<'form' | 'loading' | 'otp' | 'success'>('form');
+  const [flowStep, setFlowStep] = useState<'form' | 'loading' | 'otp' | 'email_owner' | 'email_code' | 'success'>('form');
+  // P-04 (7.4) change email safely: who-are-you check, then a code to the new address
+  const { reconnect } = useUserSocket();
+  const [ownerMode, setOwnerMode] = useState<'password' | 'sms' | 'current-email' | null>(null);
+  const [ownerCanUsePassword, setOwnerCanUsePassword] = useState(false);
+  const [ownerPassword, setOwnerPassword] = useState('');
+  const [ownerToken, setOwnerToken] = useState('');
+  // When the "it's you" pass was received: it lasts 10 minutes and can send codes to
+  // several new addresses, so a taken address doesn't mean typing the password again.
+  const ownerTokenAt = useRef(0);
+  const [emailFlowCode, setEmailFlowCode] = useState('');
+  const [emailFlowError, setEmailFlowError] = useState('');
+  const [emailFlowNote, setEmailFlowNote] = useState('');
+  const [emailFlowWait, setEmailFlowWait] = useState(0);
+  const [emailFlowBusy, setEmailFlowBusy] = useState(false);
 
   // Demographics Modal State
   const [demoModalVisible, setDemoModalVisible] = useState(false);
@@ -735,7 +752,9 @@ export function ProfileScreen({ navigation }: any) {
   };
 
   const handleSaveProfile = async () => {
-    if (!editForm.name || !editForm.email || !editForm.phone) return;
+    // P-04 (7.4): a mobile number is no longer needed to save, so accounts without
+    // one (e.g. Google sign-ups) can change their email too (proof: code to the current email).
+    if (!editForm.name || !editForm.email) return;
 
     const name = editForm.name.trim();
     if (name.length < NAME_MIN) {
@@ -758,13 +777,193 @@ export function ProfileScreen({ navigation }: any) {
       return;
     }
     if (emailChanged) {
-      await startEmailOtp();
+      await startEmailChange();
     } else if (phoneChanged) {
       await startPhoneOtp();
     } else {
       await saveProfileDirect();
     }
   };
+
+  // ---------- P-04 (7.4) change email safely ----------
+  const emailFlowMessage = (e: any, fallback: string) =>
+    !e?.response ? 'No internet connection. Please check your network and try again.' : (e?.response?.data?.message || fallback);
+
+  const formatEmailWait = (s: number) => {
+    if (s < 60) return `${s}s`;
+    if (s < 3600) return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const h = Math.floor(s / 3600);
+    const m = Math.ceil((s % 3600) / 60);
+    return m ? `${h} h ${m} min` : `${h} h`;
+  };
+
+  useEffect(() => {
+    if (emailFlowWait <= 0) return;
+    const t = setTimeout(() => setEmailFlowWait((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [emailFlowWait]);
+
+  const clearEmailFlowMessages = () => { setEmailFlowError(''); setEmailFlowNote(''); };
+
+  // Any code send: a limit's wait drives the countdown; the 90 s wait means a code
+  // sent a moment ago still works, so it is shown as a note, not an error.
+  const handleCodeSendError = (e: any, fallback: string) => {
+    const body = e?.response?.data;
+    const w = Number(body?.data?.retryAfter);
+    if (w > 0) setEmailFlowWait(w);
+    if (body?.code === 'EMAIL_CODE_LIMIT' && body?.data?.limit === 'cooldown') {
+      setEmailFlowNote('We already sent a code a moment ago. Please use that code.');
+      return;
+    }
+    setEmailFlowError(emailFlowMessage(e, fallback));
+  };
+
+  // Step 1: ask the backend which proof this account needs (an empty request answers that).
+  // Errors that belong to the form show inside the sheet (editError): an alert opened
+  // over the sheet lands behind it on iOS.
+  const startEmailChange = async () => {
+    setEditError('');
+    setLoadingLabel('Please wait...');
+    setFlowStep('loading');
+    // Still holding a pass from the last 9 minutes (e.g. the first address was taken): reuse it.
+    if (ownerToken && Date.now() - ownerTokenAt.current < 9 * 60 * 1000) {
+      setEmailFlowCode(''); setEmailFlowWait(0); clearEmailFlowMessages();
+      await sendNewEmailCode(ownerToken);
+      return;
+    }
+    setOwnerMode(null); setOwnerCanUsePassword(false); setOwnerPassword(''); setOwnerToken('');
+    setEmailFlowCode(''); setEmailFlowWait(0); clearEmailFlowMessages();
+    try {
+      const res = await profileService.changeEmailVerifyOwner({});
+      await continueWithOwnerToken(res?.data?.ownerToken); // no email yet: being logged in is enough
+    } catch (e: any) {
+      const code = e?.response?.data?.code;
+      if (code === 'FEATURE_OFF') { await startEmailOtp(); return; } // switched off: the old way
+      if (code === 'PASSWORD_REQUIRED') {
+        setOwnerMode('password'); setOwnerCanUsePassword(true); setFlowStep('email_owner');
+        return;
+      }
+      if (code === 'SMS_CODE_REQUIRED') { setFlowStep('email_owner'); await sendOwnerSms(); return; }
+      if (code === 'EMAIL_CODE_REQUIRED') { setFlowStep('email_owner'); await sendOwnerEmailCode(); return; }
+      setEditError(emailFlowMessage(e, 'Cannot change your email right now. Please try again.'));
+      setFlowStep('form');
+    }
+  };
+
+  const sendOwnerSms = async () => {
+    setOwnerMode('sms'); setEmailFlowCode(''); clearEmailFlowMessages(); setEmailFlowBusy(true);
+    try {
+      const res = await authService.sendOtp(userProfile?.phone, 'change-email');
+      setEmailFlowWait(Number(res?.data?.retryAfter) || 60);
+    } catch (e: any) {
+      handleCodeSendError(e, 'Could not send the SMS code. Please try again.');
+    } finally { setEmailFlowBusy(false); }
+  };
+
+  const sendOwnerEmailCode = async () => {
+    setOwnerMode('current-email'); setEmailFlowCode(''); clearEmailFlowMessages(); setEmailFlowBusy(true);
+    try {
+      const res = await profileService.changeEmailOwnerCode();
+      setEmailFlowWait(Number(res?.data?.retryAfter) || 90);
+    } catch (e: any) {
+      handleCodeSendError(e, 'Could not send the code. Please try again.');
+    } finally { setEmailFlowBusy(false); }
+  };
+
+  // Step 2: with the "it's you" pass, send a code to the NEW address.
+  const sendNewEmailCode = async (token: string) => {
+    setEmailFlowBusy(true); clearEmailFlowMessages();
+    try {
+      const res = await profileService.changeEmailSendCode(editForm.email, token);
+      setEmailFlowCode('');
+      setEmailFlowWait(Number(res?.data?.retryAfter) || 90);
+      setFlowStep('email_code');
+    } catch (e: any) {
+      const code = e?.response?.data?.code;
+      if (code === 'OWNER_TOKEN_EXPIRED' || code === 'OWNER_TOKEN_INVALID' || code === 'OWNER_TOKEN_USED') {
+        setOwnerToken(''); ownerTokenAt.current = 0;
+        setEditError(emailFlowMessage(e, 'Please confirm it is you again.'));
+        setFlowStep('form');
+        return;
+      }
+      if (e?.response?.data?.data?.retryAfter) { handleCodeSendError(e, 'Could not send the code.'); setFlowStep('email_code'); return; }
+      // Same email, email already in use, not a valid address: fix it on the form.
+      setEditError(emailFlowMessage(e, 'Please check the email address.'));
+      setFlowStep('form');
+    } finally { setEmailFlowBusy(false); }
+  };
+
+  const continueWithOwnerToken = async (token?: string) => {
+    if (!token) throw new Error('No pass received');
+    setOwnerToken(token);
+    ownerTokenAt.current = Date.now();
+    await sendNewEmailCode(token);
+  };
+
+  // Step 1 submit: password, SMS code or current-email code.
+  const handleOwnerContinue = async () => {
+    if (emailFlowBusy) return;
+    setEmailFlowBusy(true); clearEmailFlowMessages();
+    try {
+      let res;
+      if (ownerMode === 'password') {
+        res = await profileService.changeEmailVerifyOwner({ password: ownerPassword });
+      } else if (ownerMode === 'sms') {
+        const v = await authService.verifyOtp(userProfile?.phone, emailFlowCode, 'change-email');
+        res = await profileService.changeEmailVerifyOwner({ otpToken: v?.data?.otpToken });
+      } else {
+        res = await profileService.changeEmailVerifyOwner({ otp: emailFlowCode });
+      }
+      setEmailFlowBusy(false);
+      await continueWithOwnerToken(res?.data?.ownerToken);
+    } catch (e: any) {
+      const body = e?.response?.data;
+      if (body?.code === 'WRONG_PASSWORD' && typeof body?.data?.triesLeft === 'number') {
+        setEmailFlowError(`Wrong password. ${body.data.triesLeft} ${body.data.triesLeft === 1 ? 'try' : 'tries'} left.`);
+      } else {
+        if (body?.code === 'OTP_TOO_MANY_ATTEMPTS') { setEmailFlowCode(''); setEmailFlowWait(0); }
+        setEmailFlowError(emailFlowMessage(e, 'Could not confirm. Please try again.'));
+      }
+      setEmailFlowBusy(false);
+    }
+  };
+
+  // Step 3: the code from the new address. Saves the new email as verified, keeps
+  // the new login token, then carries on with a phone or name change if any.
+  const handleNewEmailConfirm = async () => {
+    if (emailFlowBusy || emailFlowCode.length < 6) return;
+    setEmailFlowBusy(true); clearEmailFlowMessages();
+    try {
+      const res = await profileService.changeEmailConfirm(editForm.email, emailFlowCode, ownerToken);
+      setOwnerToken(''); ownerTokenAt.current = 0; // used up by this change
+      const newToken = res?.data?.token;
+      if (newToken) {
+        await setToken(newToken);
+        reconnect();
+      }
+      setEmailFlowBusy(false);
+      if (phoneChanged) { await startPhoneOtp(); return; }
+      setLoadingLabel('Saving details...');
+      setFlowStep('loading');
+      if (editForm.name !== userProfile?.name) await profileService.updateName({ name: editForm.name.trim(), ...savedPlace() });
+      await refreshProfile();
+      setFlowStep('success');
+      setTimeout(() => closeModal(), 2000);
+    } catch (e: any) {
+      setEmailFlowBusy(false);
+      const code = e?.response?.data?.code;
+      if (code === 'OWNER_TOKEN_EXPIRED' || code === 'OWNER_TOKEN_INVALID' || code === 'OWNER_TOKEN_USED') {
+        setOwnerToken(''); ownerTokenAt.current = 0;
+        setEditError(emailFlowMessage(e, 'Please confirm it is you again.'));
+        setFlowStep('form');
+        return;
+      }
+      if (code === 'OTP_TOO_MANY_ATTEMPTS') { setEmailFlowCode(''); setEmailFlowWait(0); }
+      if (flowStep !== 'email_code') setFlowStep('email_code');
+      setEmailFlowError(emailFlowMessage(e, 'Wrong or expired code. Please try again.'));
+    }
+  };
+  // ---------- end of change email ----------
 
   const refreshProfile = async () => {
     try {
@@ -1271,7 +1470,7 @@ export function ProfileScreen({ navigation }: any) {
             {/* Modal Header */}
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>
-                {flowStep === 'form' || flowStep === 'loading' ? 'Edit details' : flowStep === 'otp' ? 'Secure verification' : ''}
+                {flowStep === 'form' || flowStep === 'loading' ? 'Edit details' : flowStep === 'otp' ? 'Secure verification' : flowStep === 'email_owner' ? "Confirm it's you" : flowStep === 'email_code' ? 'Verify your new email' : ''}
               </Text>
               {flowStep !== 'success' && flowStep !== 'loading' && (
                 <TouchableOpacity onPress={closeModal} style={styles.closeBtn}>
@@ -1331,7 +1530,7 @@ export function ProfileScreen({ navigation }: any) {
 
                 {!!editError && <Text style={[styles.fieldError, { textAlign: 'center', marginBottom: 10 }]}>{editError}</Text>}
                 <TouchableOpacity 
-                  style={[styles.primaryActionBtn, (!editForm.name || !editForm.email || !editForm.phone) && styles.primaryActionBtnDisabled]} 
+                  style={[styles.primaryActionBtn, (!editForm.name || !editForm.email) && styles.primaryActionBtnDisabled]} 
                   onPress={handleSaveProfile}
                   activeOpacity={0.8}
                 >
@@ -1402,6 +1601,125 @@ export function ProfileScreen({ navigation }: any) {
                 )}
 
                 <TouchableOpacity onPress={() => { setEditError(''); setFlowStep('form'); }} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                  <ChevronLeft size={15} color={colors.textMuted} />
+                  <Text style={{ color: colors.textMuted, fontWeight: '600', fontSize: 13 }}>Back to edit</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* P-04 (7.4) Step: confirm it's you (password, SMS code or current-email code) */}
+            {flowStep === 'email_owner' && (
+              <View style={{ paddingVertical: 12, paddingHorizontal: 8 }}>
+                <View style={{ alignItems: 'center', marginBottom: 12 }}>
+                  <View style={{ width: 56, height: 56, borderRadius: 16, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
+                    <ShieldCheck size={24} color={colors.primary} />
+                  </View>
+                  <Text style={{ fontSize: 14, color: colors.textMuted, textAlign: 'center', lineHeight: 20 }}>
+                    {ownerMode === 'password'
+                      ? 'To change your email, please enter your KarmaVerse password.'
+                      : ownerMode === 'sms'
+                        ? `To change your email, enter the code we sent to +91 ${userProfile?.phone || ''}.`
+                        : `To change your email, enter the code we sent to your current email ${userProfile?.email || ''}.`}
+                  </Text>
+                </View>
+
+                {ownerMode === 'password' ? (
+                  <View style={styles.inputWrapper}>
+                    <ShieldCheck size={18} color={colors.textFaint} style={styles.inputIcon} />
+                    <TextInput
+                      style={styles.input}
+                      value={ownerPassword}
+                      onChangeText={(t) => { setOwnerPassword(t); clearEmailFlowMessages(); }}
+                      secureTextEntry
+                      placeholder="Password"
+                      placeholderTextColor={colors.textFaint}
+                      autoFocus
+                      onSubmitEditing={handleOwnerContinue}
+                    />
+                  </View>
+                ) : (
+                  <OtpInput value={emailFlowCode} onChange={(v) => { setEmailFlowCode(v); clearEmailFlowMessages(); }} disabled={emailFlowBusy} />
+                )}
+
+                {emailFlowError ? <Text style={{ color: colors.danger, fontSize: 12.5, fontWeight: '600', textAlign: 'center', marginTop: 12 }}>{emailFlowError}</Text>
+                  : emailFlowNote ? <Text style={{ color: colors.textMuted, fontSize: 12.5, textAlign: 'center', marginTop: 12 }}>{emailFlowNote}</Text> : null}
+
+                <TouchableOpacity
+                  style={[styles.primaryActionBtn, { marginTop: 18 }, (emailFlowBusy || (ownerMode === 'password' ? !ownerPassword : emailFlowCode.length < 6)) && styles.primaryActionBtnDisabled]}
+                  onPress={handleOwnerContinue}
+                  disabled={emailFlowBusy || (ownerMode === 'password' ? !ownerPassword : emailFlowCode.length < 6)}
+                  activeOpacity={0.8}
+                >
+                  {emailFlowBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryActionText}>Continue</Text>}
+                </TouchableOpacity>
+
+                {ownerMode !== 'password' && (
+                  <TouchableOpacity
+                    style={{ alignItems: 'center', marginTop: 14 }}
+                    disabled={emailFlowWait > 0 || emailFlowBusy}
+                    onPress={() => { if (ownerMode === 'sms') sendOwnerSms(); else sendOwnerEmailCode(); }}
+                  >
+                    <Text style={{ color: emailFlowWait > 0 || emailFlowBusy ? colors.textFaint : colors.primary, fontWeight: '700', fontSize: 14 }}>
+                      {emailFlowWait > 0 ? `Resend code in ${formatEmailWait(emailFlowWait)}` : "Didn't receive it? Resend code"}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+                {ownerMode === 'password' && !!userProfile?.phone && (
+                  <TouchableOpacity style={{ alignItems: 'center', marginTop: 14 }} onPress={sendOwnerSms} disabled={emailFlowBusy}>
+                    <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 14 }}>Send me an SMS code instead</Text>
+                  </TouchableOpacity>
+                )}
+                {ownerMode === 'sms' && ownerCanUsePassword && (
+                  <TouchableOpacity style={{ alignItems: 'center', marginTop: 10 }} onPress={() => { setOwnerMode('password'); setEmailFlowCode(''); clearEmailFlowMessages(); }}>
+                    <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 14 }}>Use my password instead</Text>
+                  </TouchableOpacity>
+                )}
+
+                <TouchableOpacity onPress={() => setFlowStep('form')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 14 }}>
+                  <ChevronLeft size={15} color={colors.textMuted} />
+                  <Text style={{ color: colors.textMuted, fontWeight: '600', fontSize: 13 }}>Back to edit</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* P-04 (7.4) Step: the code sent to the new email */}
+            {flowStep === 'email_code' && (
+              <View style={{ paddingVertical: 12, paddingHorizontal: 8 }}>
+                <View style={{ alignItems: 'center', marginBottom: 4 }}>
+                  <View style={{ width: 56, height: 56, borderRadius: 16, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
+                    <Mail size={24} color={colors.primary} />
+                  </View>
+                  <Text style={{ fontSize: 14, color: colors.textMuted, textAlign: 'center', lineHeight: 20 }}>
+                    Enter the 6-digit code we sent to{' '}
+                    <Text style={{ color: colors.primary, fontWeight: '800' }}>{editForm.email?.trim()}</Text>. It's valid for 10 minutes.
+                  </Text>
+                </View>
+
+                <OtpInput value={emailFlowCode} onChange={(v) => { setEmailFlowCode(v); clearEmailFlowMessages(); }} disabled={emailFlowBusy} />
+
+                {emailFlowError ? <Text style={{ color: colors.danger, fontSize: 12.5, fontWeight: '600', textAlign: 'center', marginTop: 12 }}>{emailFlowError}</Text>
+                  : emailFlowNote ? <Text style={{ color: colors.textMuted, fontSize: 12.5, textAlign: 'center', marginTop: 12 }}>{emailFlowNote}</Text> : null}
+
+                <TouchableOpacity
+                  style={[styles.primaryActionBtn, { marginTop: 18 }, (emailFlowBusy || emailFlowCode.length < 6) && styles.primaryActionBtnDisabled]}
+                  onPress={handleNewEmailConfirm}
+                  disabled={emailFlowBusy || emailFlowCode.length < 6}
+                  activeOpacity={0.8}
+                >
+                  {emailFlowBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryActionText}>Verify & save</Text>}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={{ alignItems: 'center', marginTop: 14 }}
+                  disabled={emailFlowWait > 0 || emailFlowBusy}
+                  onPress={() => sendNewEmailCode(ownerToken)}
+                >
+                  <Text style={{ color: emailFlowWait > 0 || emailFlowBusy ? colors.textFaint : colors.primary, fontWeight: '700', fontSize: 14 }}>
+                    {emailFlowWait > 0 ? `Resend code in ${formatEmailWait(emailFlowWait)}` : "Didn't receive it? Resend code"}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity onPress={() => setFlowStep('form')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 14 }}>
                   <ChevronLeft size={15} color={colors.textMuted} />
                   <Text style={{ color: colors.textMuted, fontWeight: '600', fontSize: 13 }}>Back to edit</Text>
                 </TouchableOpacity>
