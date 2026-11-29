@@ -14,6 +14,7 @@ import { resolveAvatar, setAvatarGender, setStoredAvatarId } from '../utils/avat
 import { addressService, SavedAddress, AddressLabel, AddressInput } from '../services/address';
 import { LinearGradient } from 'expo-linear-gradient';
 import { KarmaCoin } from '../components/shared/KarmaCoin';
+import { VerifyEmailBanner } from '../components/shared/VerifyEmailBanner';
 import { StateCityFields, placeNameError } from '../components/shared/StateCityFields';
 import { DateOfBirthField } from '../components/shared/DateOfBirthField';
 import { ageFromDob, formatDob, isValidDob, savedDob } from '../utils/dateOfBirth';
@@ -134,6 +135,7 @@ export function ProfileScreen({ navigation }: any) {
           name: data.name || 'User',
           phone: isRealPhone(data.phone) ? cleanPhone(data.phone) : '',
           email: data.email || '',
+          isEmailVerified: data.isEmailVerified,
           coins: data.karmaCoins || data.coins || 0,
           totalEarned: data.totalCoinsEarned ?? (data.karmaCoins || data.coins || 0),
           streak: pickup?.streak ?? 0,
@@ -772,6 +774,7 @@ export function ProfileScreen({ navigation }: any) {
         name: data.name || prev?.name,
         phone: isRealPhone(data.phone) ? cleanPhone(data.phone) : prev?.phone,
         email: data.email || prev?.email,
+        isEmailVerified: data.isEmailVerified ?? prev?.isEmailVerified,
         coins: data.karmaCoins || data.coins || prev?.coins,
       }));
     } catch (_) {}
@@ -885,7 +888,7 @@ export function ProfileScreen({ navigation }: any) {
                <Text style={{ color: colors.textFaint, fontSize: 13, textAlign: 'center' }}>Check your internet connection and try again.</Text>
                <TouchableOpacity
                  style={{ backgroundColor: '#16a34a', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12 }}
-                 onPress={() => { setIsLoadingProfile(true); profileService.getProfile().then(data => { setUserProfile({ name: data.name || 'User', phone: isRealPhone(data.phone) ? cleanPhone(data.phone) : '', email: data.email || '', coins: data.karmaCoins || data.coins || 0, address: data.address ? (typeof data.address === 'object' ? data.address.fullAddress : data.address) : '', demographics: { dateOfBirth: savedDob(data.dateOfBirth), age: data.demographics?.age || data.age || '', gender: savedChoice(data.demographics?.gender || data.gender), maritalStatus: savedChoice(data.demographics?.maritalStatus || data.maritalStatus), employment: savedChoice(data.demographics?.employment || data.employment), pronouns: data.pronouns || '', customPronouns: data.customPronouns || '' } }); }).catch(() => {}).finally(() => setIsLoadingProfile(false)); }}
+                 onPress={() => { setIsLoadingProfile(true); profileService.getProfile().then(data => { setUserProfile({ name: data.name || 'User', phone: isRealPhone(data.phone) ? cleanPhone(data.phone) : '', email: data.email || '', isEmailVerified: data.isEmailVerified, coins: data.karmaCoins || data.coins || 0, address: data.address ? (typeof data.address === 'object' ? data.address.fullAddress : data.address) : '', demographics: { dateOfBirth: savedDob(data.dateOfBirth), age: data.demographics?.age || data.age || '', gender: savedChoice(data.demographics?.gender || data.gender), maritalStatus: savedChoice(data.demographics?.maritalStatus || data.maritalStatus), employment: savedChoice(data.demographics?.employment || data.employment), pronouns: data.pronouns || '', customPronouns: data.customPronouns || '' } }); }).catch(() => {}).finally(() => setIsLoadingProfile(false)); }}
                >
                  <Text style={{ color: 'white', fontWeight: '800' }}>Retry</Text>
                </TouchableOpacity>
@@ -944,6 +947,14 @@ export function ProfileScreen({ navigation }: any) {
                   <Text style={styles.editBtnText}>Edit profile</Text>
                 </TouchableOpacity>
               </View>
+
+              {/* P-04 (7.3): only when the profile says the email is not verified */}
+              <VerifyEmailBanner
+                email={userProfile?.email}
+                isEmailVerified={userProfile?.isEmailVerified}
+                onVerified={() => setUserProfile((p: any) => ({ ...p, isEmailVerified: true }))}
+                containerStyle={{ marginBottom: 24 }}
+              />
 
               {/* Referral Banner */}
               <TouchableOpacity activeOpacity={0.85} onPress={() => navigation.navigate('Referral')} style={styles.referBanner}>

@@ -5,6 +5,7 @@ import { Truck, Gamepad2, Coins, ChevronRight, Package, Users, Gift, BookOpen, S
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getToken } from '../utils/tokenStore';
 import { KarmaCoin } from '../components/shared/KarmaCoin';
+import { VerifyEmailBanner } from '../components/shared/VerifyEmailBanner';
 import { WebFooter } from '../components/shared/WebFooter';
 import { LaunchDayPopup } from '../components/shared/LaunchDayPopup';
 import { StreakModal } from '../components/shared/StreakModal';
@@ -152,6 +153,8 @@ export function DashboardScreen({ navigation, route }: any) {
 
   const [userName, setUserName] = useState('');
   const [balance, setBalance] = useState(0);
+  // P-04 (7.3): the "Verify your email" banner needs the email and whether it is verified
+  const [emailInfo, setEmailInfo] = useState<{ email?: string; isEmailVerified?: boolean }>({});
   const [streak, setStreak] = useState(0);
   const [pickupToday, setPickupToday] = useState(false);
   const refreshRef = useRef<() => void>(() => {});
@@ -256,6 +259,7 @@ export function DashboardScreen({ navigation, route }: any) {
         }
       if (prof.name) setUserName(prof.name.trim().split(/\s+/)[0]);
       setBalance(prof.karmaCoins || prof.coins || 0);
+      setEmailInfo({ email: prof.email, isEmailVerified: prof.isEmailVerified });
       loadPickupStreak().then(({ streak: s, activeToday }) => {
         setStreak(s);
         setPickupToday(activeToday);
@@ -499,6 +503,14 @@ export function DashboardScreen({ navigation, route }: any) {
           </TouchableOpacity>
         </View>
       )}
+
+      {/* P-04 (7.3): only when the profile says the email is not verified */}
+      <VerifyEmailBanner
+        email={emailInfo.email}
+        isEmailVerified={emailInfo.isEmailVerified}
+        onVerified={() => setEmailInfo((e) => ({ ...e, isEmailVerified: true }))}
+        containerStyle={[z.container, { marginTop: 20, paddingHorizontal: pad }]}
+      />
 
       {diwali && (
         <View style={[z.container, { marginTop: 24, paddingHorizontal: pad, gap: 20 }]}>
