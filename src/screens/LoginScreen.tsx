@@ -13,6 +13,7 @@ import { DateOfBirthField } from '../components/shared/DateOfBirthField';
 import { isValidDob, dobError } from '../utils/dateOfBirth';
 import { ArrowRight, Lock, User, CheckCircle2, CalendarDays, Heart, Briefcase, Eye, EyeOff, Gift, Info, Check, Mail, Smartphone } from 'lucide-react-native';
 import { OtpInput } from '../components/shared/OtpInput';
+import { requestSetPasswordOffer, takeSetPasswordOffer, cancelSetPasswordOffer } from '../utils/passwordOffer';
 import { authService } from '../services/auth';
 import { BACKEND_BASE } from '../services/api';
 import { profileService } from '../services/profile';
@@ -567,6 +568,8 @@ export function LoginScreen({ navigation, route }: any) {
     if (needsPhone(res)) { setStep('verify_phone'); return; }
     navigation.replace('App');
     consumePendingDeepLink(navigation);
+    // P-04 (7.6): came from Forgot password -> offer "Set a password" now
+    if (takeSetPasswordOffer()) navigation.navigate('Profile', { offerSetPassword: true });
   };
 
   const finishGoogleLogin = async (idToken: string) => {
@@ -1143,6 +1146,7 @@ export function LoginScreen({ navigation, route }: any) {
 
   const handleLoginSubmit = async () => {
     if (!password) return;
+    cancelSetPasswordOffer(); // P-04 (7.6): the offer is only for a social sign-in
     setIsLoading(true);
     try {
       const res = await authService.login(identifier, password);
@@ -1223,7 +1227,7 @@ export function LoginScreen({ navigation, route }: any) {
   const handleResetLookup = async () => {
     const raw = forgotPhone.trim();
     const isEmail = raw.includes('@');
-    if (isEmail ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) : !/^[6-9]\d{9}$/.test(raw)) {
+    if (isEmail ? !isValidEmail(raw) : !/^[6-9]\d{9}$/.test(raw)) {
       setResetError(isEmail ? 'Please enter a valid email address.' : 'Please enter a valid 10-digit mobile number, or your email.');
       return;
     }
@@ -1362,6 +1366,8 @@ export function LoginScreen({ navigation, route }: any) {
                   await profileService.getProfile().catch(() => {});
                   navigation.replace('App');
                   consumePendingDeepLink(navigation);
+                  // P-04 (7.6): came from Forgot password -> offer "Set a password" now
+                  if (takeSetPasswordOffer()) navigation.navigate('Profile', { offerSetPassword: true });
                 }}
               />
             </View>
@@ -1648,7 +1654,7 @@ export function LoginScreen({ navigation, route }: any) {
               </PrimaryButton>
             ) : null}
             {social && channels.length === 0 ? (
-              <PrimaryButton onPress={() => { setIdentifier(''); setStep('entry'); }}>
+              <PrimaryButton onPress={() => { requestSetPasswordOffer(); setIdentifier(''); setStep('entry'); }}>
                 <Text style={styles.buttonText}>Sign in with {providerName(social)}</Text>
                 <ArrowRight size={18} color="#fff" />
               </PrimaryButton>

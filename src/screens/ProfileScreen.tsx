@@ -26,6 +26,7 @@ import { authService } from '../services/auth';
 import * as Location from 'expo-location';
 import { setToken } from '../utils/tokenStore';
 import { OtpInput } from '../components/shared/OtpInput';
+import { PasswordModal } from '../components/shared/PasswordModal';
 import { useUserSocket } from '../context/UserSocketContext';
 import { useTheme, makeStyles } from '../theme';
 import { isDiwaliSeason, isChildrensDay } from '../utils/festive';
@@ -97,7 +98,7 @@ function FieldHeading({ icon, text }: { icon: React.ReactNode; text: string }) {
 const cleanPhone = (p?: string) => String(p || '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
 const isRealPhone = (p?: string) => /^[6-9]\d{9}$/.test(cleanPhone(p));
 
-export function ProfileScreen({ navigation }: any) {
+export function ProfileScreen({ navigation, route }: any) {
   const styles = useStyles();
   const { colors, isDark } = useTheme();
   const { width } = useWindowDimensions();
@@ -190,6 +191,25 @@ export function ProfileScreen({ navigation }: any) {
   const [flowStep, setFlowStep] = useState<'form' | 'loading' | 'otp' | 'email_owner' | 'email_code' | 'success'>('form');
   // P-04 (7.4) change email safely: who-are-you check, then a code to the new address
   const { reconnect } = useUserSocket();
+  // P-04 (7.6): Change / Set a password. `passwordOffer` = opened right after a social
+  // sign-in that started from Forgot password (team answer Q16): Not now or Done both
+  // go to the home page.
+  const [passwordModalVisible, setPasswordModalVisible] = useState(false);
+  const [passwordOffer, setPasswordOffer] = useState(false);
+  useEffect(() => {
+    if (!route?.params?.offerSetPassword) return;
+    setPasswordOffer(true);
+    setPasswordModalVisible(true);
+    navigation.setParams({ offerSetPassword: undefined });
+  }, [route?.params?.offerSetPassword]);
+  const closePasswordModal = () => {
+    setPasswordModalVisible(false);
+    if (passwordOffer) { setPasswordOffer(false); navigation.navigate('App', { screen: 'Dashboard' }); }
+  };
+  const passwordSaved = async (token?: string) => {
+    if (token) { await setToken(token); reconnect(); }
+    closePasswordModal();
+  };
   const [ownerMode, setOwnerMode] = useState<'password' | 'sms' | 'current-email' | null>(null);
   const [ownerCanUsePassword, setOwnerCanUsePassword] = useState(false);
   const [ownerPassword, setOwnerPassword] = useState('');
@@ -1180,6 +1200,8 @@ export function ProfileScreen({ navigation }: any) {
                 <View style={styles.divider} />
                 <OptionRow icon={<MapPin size={18} color={TONE.blue.fg} />} bg={TONE.blue.bg} title="Saved addresses" sub="Manage home, work & other locations" onPress={openAddrMgr} />
                 <View style={styles.divider} />
+                <OptionRow icon={<ShieldCheck size={18} color={TONE.green.fg} />} bg={TONE.green.bg} title="Password" sub="Change your password, or set one" onPress={() => { setPasswordOffer(false); setPasswordModalVisible(true); }} />
+                <View style={styles.divider} />
                 <OptionRow
                   icon={<Flame size={18} color={TONE.orange.fg} />}
                   bg={TONE.orange.bg}
@@ -1456,6 +1478,15 @@ export function ProfileScreen({ navigation }: any) {
           </Animated.View>
         </KeyboardAvoidingView>
       </Modal>
+
+      {/* P-04 (7.6) Change / Set a password */}
+      <PasswordModal
+        visible={passwordModalVisible}
+        phone={userProfile?.phone}
+        offer={passwordOffer}
+        onClose={closePasswordModal}
+        onSaved={passwordSaved}
+      />
 
       {/* Modern Bottom Sheet Modal for Editing Profile (Zomato Style) */}
       <Modal visible={modalVisible} transparent={true} animationType="fade" onRequestClose={closeModal}>
