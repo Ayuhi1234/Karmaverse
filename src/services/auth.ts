@@ -101,7 +101,9 @@ export const authService = {
   // the same referral as one made by the signup form. Omitted when there is none.
   googleLogin: async (idToken: string, referralCode?: string) => {
     try {
-      const response = await api.post('/api/v1/auth/google-login', { idToken, ...(referralCode ? { referralCode } : {}) });
+      // accountChoice (P-04 2.5): this app can ask "Is this account yours?", so the
+      // backend answers 409 ACCOUNT_CHOICE_NEEDED instead of ACCOUNT_EXISTS.
+      const response = await api.post('/api/v1/auth/google-login', { idToken, accountChoice: true, ...(referralCode ? { referralCode } : {}) });
       const token = extractToken(response.data);
       if (!token) throw new Error('No token received');
       await setToken(token);
@@ -120,7 +122,7 @@ export const authService = {
   // Facebook Login — send accessToken to backend, receive our JWT (mirrors googleLogin above).
   facebookLogin: async (accessToken: string, referralCode?: string) => {
     try {
-      const response = await api.post('/api/v1/auth/facebook-login', { accessToken, ...(referralCode ? { referralCode } : {}) });
+      const response = await api.post('/api/v1/auth/facebook-login', { accessToken, accountChoice: true, ...(referralCode ? { referralCode } : {}) });
       const token = extractToken(response.data);
       if (!token) throw new Error('No token received');
       await setToken(token);
@@ -143,7 +145,7 @@ export const authService = {
   // Backend TODO: POST /api/v1/auth/apple-login — see IOS_AUTH_BACKEND_SPEC.md.
   appleLogin: async (identityToken: string, authorizationCode?: string | null, fullName?: string | null, referralCode?: string) => {
     try {
-      const response = await api.post('/api/v1/auth/apple-login', { identityToken, authorizationCode, fullName, ...(referralCode ? { referralCode } : {}) });
+      const response = await api.post('/api/v1/auth/apple-login', { identityToken, authorizationCode, fullName, accountChoice: true, ...(referralCode ? { referralCode } : {}) });
       const token = extractToken(response.data);
       if (!token) throw new Error('No token received');
       await setToken(token);
@@ -193,6 +195,26 @@ export const authService = {
   // 4 the new password with the reset pass (other devices are logged out)
   resetPasswordWithPass: async (id: { email?: string; phone?: string }, newPassword: string, resetToken: string) => {
     const response = await api.post('/api/v1/auth/reset-password', { ...id, newPassword, resetToken });
+    return response.data;
+  },
+
+  // P-04 2.5 "Is this account yours?"
+  // Yes: after logging in to the existing account the usual way, join the Google /
+  // Apple / Facebook sign-in to it (the login must be newer than the question).
+  socialLink: async (choiceToken: string) => {
+    const response = await api.post('/api/v1/auth/social/link', { choiceToken });
+    return response.data;
+  },
+
+  // No (after the confirmation screen): a separate new account; answers a login token.
+  socialNewAccount: async (choiceToken: string, referralCode?: string) => {
+    const response = await api.post('/api/v1/auth/social/new-account', { choiceToken, ...(referralCode ? { referralCode } : {}) });
+    const token = extractToken(response.data);
+    if (!token) throw new Error('No token received');
+    await setToken(token);
+    registerForPushNotifications().then(fcmToken => {
+      if (fcmToken) sendTokenToBackend(fcmToken);
+    }).catch(() => {});
     return response.data;
   },
 
