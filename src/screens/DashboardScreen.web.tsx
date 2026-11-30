@@ -270,10 +270,10 @@ export function DashboardScreen({ navigation, route }: any) {
             {isMobile ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
                 {[
-                  { icon: Coins, color: '#4ade80', val: balance.toLocaleString(), label: 'Total Karma Coins' },
+                  { icon: Coins, color: '#4ade80', val: balance.toLocaleString(), label: 'Total Karma Coins', onPress: () => navigation.navigate('Wallet') },
                   { icon: Flame, color: '#fb923c', val: `${streak}`, label: 'Pickup streak', onPress: () => setShowStreak(true) },
                   { icon: Trophy, color: '#c084fc', val: `${quizStreak}`, label: 'Eco Quiz Streak', onPress: () => setShowQuizCal(true) },
-                  { icon: Package, color: '#22d3ee', val: `${totalPickups}`, label: 'Sustainability Actions' },
+                  { icon: Package, color: '#22d3ee', val: `${totalPickups}`, label: 'Sustainability Actions', onPress: () => navigation.navigate('Orders', { tab: 'History', at: Date.now() }) },
                 ].map((st: { icon: any; color: string; val: string; label: string; onPress?: () => void }, i) => (
                   <TouchableOpacity key={i} disabled={!st.onPress} onPress={st.onPress} activeOpacity={0.8} accessibilityRole={st.onPress ? 'button' : undefined} style={{ width: Math.floor((width - 2 * pad - 8) / 2), backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 14, padding: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' }}>
                     {diwali && <DiwaliGoldBorder delay={i * 1} />}
@@ -291,10 +291,10 @@ export function DashboardScreen({ navigation, route }: any) {
             ) : (
               <View style={z.heroRight}>
                 {[
-                  { icon: Coins, color: '#4ade80', val: balance.toLocaleString(), label: 'Total Karma Coins' },
+                  { icon: Coins, color: '#4ade80', val: balance.toLocaleString(), label: 'Total Karma Coins', onPress: () => navigation.navigate('Wallet') },
                   { icon: Flame, color: '#fb923c', val: `${streak}`, label: 'Pickup streak', onPress: () => setShowStreak(true) },
                   { icon: Trophy, color: '#c084fc', val: `${quizStreak}`, label: 'Eco Quiz Streak', onPress: () => setShowQuizCal(true) },
-                  { icon: Package, color: '#22d3ee', val: `${totalPickups}`, label: 'Sustainability Actions' },
+                  { icon: Package, color: '#22d3ee', val: `${totalPickups}`, label: 'Sustainability Actions', onPress: () => navigation.navigate('Orders', { tab: 'History', at: Date.now() }) },
                 ].map((st: { icon: any; color: string; val: string; label: string; onPress?: () => void }, i) => (
                   <TouchableOpacity key={i} style={z.statCard} disabled={!st.onPress} onPress={st.onPress} activeOpacity={0.8} accessibilityRole={st.onPress ? 'button' : undefined}>
                     {diwali && <DiwaliGoldBorder delay={i * 1} />}

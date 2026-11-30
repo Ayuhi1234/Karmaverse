@@ -8,7 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { KarmaCoin } from '../components/shared/KarmaCoin';
-import { StateCityFields } from '../components/shared/StateCityFields';
+import { StateCityFields, placeNameError } from '../components/shared/StateCityFields';
 import { ArrowRight, Lock, User, CheckCircle2, CalendarDays, Heart, Briefcase, Eye, EyeOff, Gift, Info, Check } from 'lucide-react-native';
 import { authService } from '../services/auth';
 import { BACKEND_BASE } from '../services/api';
@@ -24,9 +24,21 @@ import { applyOtpInput, OTP_AUTOFILL } from '../utils/otpBoxes';
 import { isValidEmail } from '../utils/email';
 import { isDiwaliSeason, isChildrensDay } from '../utils/festive';
 import { KidsBackdrop, KidsHeaderDecor } from '../components/festive/ChildrensDay';
+import { GENDER_OPTIONS, MARITAL_OPTIONS, EMPLOYMENT_OPTIONS, employmentLabel } from '../utils/demographics';
 import { DiwaliHeaderDecor, DiwaliBackdrop } from '../components/festive/Diwali';
+import { ScheduledDeletionModal } from '../components/shared/ScheduledDeletionModal';
 import { isBlackFriday } from '../utils/blackFriday';
 import { bfHeaderEdge, BFHeaderWatermark } from '../components/festive/BlackFriday';
+
+// Why the user was signed out (forceLogout passes the backend code as `reason`).
+const SIGNED_OUT_REASONS: Record<string, [string, string]> = {
+  ACCOUNT_DEACTIVATED: ['Account deactivated', 'Your account is deactivated. Sign in to turn it back on.'],
+  ACCOUNT_PENDING_DELETION: ['Account scheduled for deletion', 'Your account is scheduled for deletion. Sign in to restore it.'],
+  ACCOUNT_BEING_DELETED: ['Account deleted', 'This account has been deleted.'],
+  ACCOUNT_DELETED: ['Account deleted', 'This account has been deleted.'],
+  SESSION_REVOKED: ['Signed out', "You've been logged out. Please sign in again."],
+  ACCOUNT_NOT_ACTIVE: ['Signed out', "You've been logged out. Please sign in again."],
+};
 let GoogleSignin: any = null;
 let isErrorWithCode: any = null;
 let statusCodes: any = {};
@@ -241,7 +253,7 @@ function PrimaryButton({ onPress, disabled, loading, children, style }: any) {
   );
 }
 
-function SelectionPills({ options, selected, onSelect }: { options: string[], selected: string, onSelect: (v: string) => void }) {
+function SelectionPills({ options, selected, onSelect, labelOf = (v) => v }: { options: string[], selected: string, onSelect: (v: string) => void, labelOf?: (v: string) => string }) {
   const styles = useStyles();
   return (
     <View style={styles.pillsContainer}>
@@ -255,7 +267,7 @@ function SelectionPills({ options, selected, onSelect }: { options: string[], se
             activeOpacity={0.7}
           >
             {isActive && <CheckCircle2 size={14} color="white" style={{ marginRight: 6 }} />}
-            <Text style={[styles.pillText, isActive && styles.pillTextActive]}>{opt}</Text>
+            <Text style={[styles.pillText, isActive && styles.pillTextActive]}>{labelOf(opt)}</Text>
           </TouchableOpacity>
         );
       })}
@@ -291,6 +303,44 @@ export function LoginScreen({ navigation, route }: any) {
   // verified phone (e.g. the app was closed on the OTP page).
   const [step, setStep] = useState<Step>(route?.params?.verifyPhone ? 'verify_phone' : 'entry');
   const [checkingSlow, setCheckingSlow] = useState(false);
+  const [pendingDeletion, setPendingDeletion] = useState<{ at?: string; token?: string } | null>(null);
+
+  const signedOutReason = route?.params?.reason;
+  useEffect(() => {
+    const msg = signedOutReason && SIGNED_OUT_REASONS[signedOutReason];
+    if (!msg) return;
+    showAlert(msg[0], msg[1]);
+    navigation.setParams({ reason: undefined });
+  }, [signedOutReason]);
+
+  // Every login method answers a deactivated or deleted account the same way.
+  // Returns true when the error was one of those and has been handled.
+  const handleAccountStateError = (error: any) => {
+    const body = error?.response?.data;
+    if (body?.code === 'ACCOUNT_PENDING_DELETION') {
+      setPendingDeletion({ at: body.data?.deletionScheduledAt, token: body.data?.restoreToken });
+      return true;
+    }
+    if (body?.code === 'ACCOUNT_BEING_DELETED') {
+      showAlert('Account being deleted', 'Your account is being deleted and can no longer be restored.');
+      return true;
+    }
+    return false;
+  };
+
+  // Signing in to a deactivated account turns it back on.
+  // The name comes from the sign-in response, or the profile if it isn't there.
+  const welcomeBackIfReactivated = async (res: any) => {
+    const d = res?.data ?? res;
+    if (!d?.reactivated) return;
+    let name = (d?.user ?? res?.user)?.name;
+    if (!name) {
+      try { name = (await profileService.getProfile())?.name; } catch { /* generic greeting */ }
+    }
+    const first = String(name || '').trim().split(/\s+/)[0];
+    const shown = first ? first.charAt(0).toUpperCase() + first.slice(1) : '';
+    showAlert(shown ? `Welcome back, ${shown}!` : 'Welcome back!', 'Your account is active again.');
+  };
 
   // Backend runs on a free-tier host that cold-starts after inactivity — if the
   // account check takes a while, let the user know it's not stuck.
@@ -348,6 +398,7 @@ export function LoginScreen({ navigation, route }: any) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const prefilled = useRef({ email: '', phone: '' });
   const [isLoading, setIsLoading] = useState(false);
   // Per-provider loading so a spinner only shows on the button that was tapped
   // (Google's flow used the shared isLoading, which lit up the Facebook button).
@@ -491,7 +542,9 @@ export function LoginScreen({ navigation, route }: any) {
       const res = await authService.googleLogin(idToken, socialReferralCode());
       trackEvent('login', { method: 'google' });
       goHomeAfterSocial(res);
+      welcomeBackIfReactivated(res);
     } catch (error: any) {
+      if (handleAccountStateError(error)) return;
       showAlert('Google sign-in failed', error?.response?.data?.message || 'Please try again.');
     } finally {
       setGoogleLoading(false);
@@ -507,7 +560,9 @@ export function LoginScreen({ navigation, route }: any) {
     try {
       const res = await authService.appleLogin(identityToken, authorizationCode, fullName, socialReferralCode());
       goHomeAfterSocial(res);
+      welcomeBackIfReactivated(res);
     } catch (error: any) {
+      if (handleAccountStateError(error)) return;
       showAlert('Apple sign-in failed', error?.response?.data?.message || 'Please try again.');
     } finally {
       setAppleLoading(false);
@@ -648,7 +703,9 @@ export function LoginScreen({ navigation, route }: any) {
       const res = await authService.facebookLogin(accessToken, socialReferralCode());
       trackEvent('login', { method: 'facebook' });
       goHomeAfterSocial(res);
+      welcomeBackIfReactivated(res);
     } catch (error: any) {
+      if (handleAccountStateError(error)) return;
       const isNetworkError = !error?.response;
       showAlert(
         isNetworkError ? 'No internet connection' : 'Facebook sign-in failed',
@@ -762,9 +819,20 @@ export function LoginScreen({ navigation, route }: any) {
         setLinkedPhone(/^[6-9]\d{9}$/.test(String(lp)) ? String(lp) : '');
         setStep('login');
       } else {
-        // Pre-fill the right field on the sign-up form based on what they typed
-        if (isPhoneInput) setPhone(raw);
-        else setEmail(raw);
+        // Pre-fill the right field on the sign-up form based on what they typed. A
+        // value pre-filled on an earlier visit is cleared, so switching from email
+        // to mobile (or back) never leaves the old one behind; anything the user
+        // typed on the sign-up form themselves is kept.
+        const prev = prefilled.current;
+        if (isPhoneInput) {
+          setPhone(raw);
+          setEmail((cur) => (cur && cur === prev.email ? '' : cur));
+          prefilled.current = { email: '', phone: raw };
+        } else {
+          setEmail(raw);
+          setPhone((cur) => (cur && cur === prev.phone ? '' : cur));
+          prefilled.current = { email: raw, phone: '' };
+        }
         setStep('signup');
       }
     };
@@ -910,14 +978,16 @@ export function LoginScreen({ navigation, route }: any) {
     if (!password) return;
     setIsLoading(true);
     try {
-      await authService.login(identifier, password);
+      const res = await authService.login(identifier, password);
       trackEvent('login', { method: 'password' });
       reconnect();
       navigation.replace('App');
       // If they arrived from a protected email/share link while logged out, send
       // them on to it now (e.g. the specific booking's tracking page).
       consumePendingDeepLink(navigation);
+      welcomeBackIfReactivated(res);
     } catch (error: any) {
+      if (handleAccountStateError(error)) return;
       const status = error?.response?.status;
       const isNetworkError = !error?.response;
       if (status === 429) {
@@ -951,8 +1021,8 @@ export function LoginScreen({ navigation, route }: any) {
 
   const handleCompleteRegistration = async () => {
     const ageNum = parseInt(age);
-    if (!age || isNaN(ageNum) || ageNum < 13 || ageNum > 100) {
-      showAlert('Invalid age', 'You must be at least 13 years old to use KarmaVerse.');
+    if (!age || isNaN(ageNum) || ageNum < 18 || ageNum > 100) {
+      showAlert('Invalid age', 'You must be 18 or older to use KarmaVerse.');
       return;
     }
     setIsLoading(true);
@@ -1182,7 +1252,7 @@ export function LoginScreen({ navigation, route }: any) {
           {/* Social sign-up skips the signup form's consent checkbox, so state the
               terms here before the account is created (DPDP consent). */}
           <Text style={styles.socialConsentText}>
-            By continuing, you agree to the{' '}
+            By continuing, you confirm you are 18 or older and agree to the{' '}
             <Text style={styles.termsLink} onPress={() => navigation.navigate('Legal', { type: 'terms' })}>Terms & Conditions</Text>
             {', '}
             <Text style={styles.termsLink} onPress={() => navigation.navigate('Legal', { type: 'terms-of-use' })}>Terms of Use</Text>
@@ -1511,7 +1581,7 @@ export function LoginScreen({ navigation, route }: any) {
                 {agreedToTerms && <Check size={14} color="#fff" strokeWidth={3} />}
               </TouchableOpacity>
               <Text style={styles.termsText}>
-                I agree to the{' '}
+                I am 18 or older and agree to the{' '}
                 <Text style={styles.termsLink} onPress={() => navigation.navigate('Legal', { type: 'terms' })}>Terms & Conditions</Text>
                 {', '}
                 <Text style={styles.termsLink} onPress={() => navigation.navigate('Legal', { type: 'terms-of-use' })}>Terms of Use</Text>
@@ -1614,8 +1684,8 @@ export function LoginScreen({ navigation, route }: any) {
           </Text>
           <Text style={{ fontSize: 15, color: colors.primary, fontWeight: '600', textAlign: 'center', marginBottom: 32 }}>
             {scratched
-              ? `✅ ${EARLY_BIRD_COINS.toLocaleString()} Karma Coins Successfully Added!`
-              : `As a welcome reward, you've earned ${EARLY_BIRD_COINS.toLocaleString()} Karma Coins. Scratch your reward card to reveal and claim your bonus.`}
+              ? `✅ ${EARLY_BIRD_COINS.toLocaleString()} KarmaCoins XP Successfully Added!`
+              : `As a welcome reward, you've earned ${EARLY_BIRD_COINS.toLocaleString()} KarmaCoins XP. Scratch your reward card to reveal and claim your bonus.`}
           </Text>
 
           <View style={{ width: '100%', maxWidth: 300, aspectRatio: 1.4, borderRadius: 24, overflow: 'hidden', marginBottom: 28, elevation: 6, shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.15, shadowRadius: 16 }}>
@@ -1717,7 +1787,8 @@ export function LoginScreen({ navigation, route }: any) {
     if (step === 'demographics') {
       // age + state + city are required on this onboarding PATCH (backend requires
       // state/city here, not at account creation); gender/marital/employment stay optional.
-      const isComplete = !!age && !!stateName.trim() && !!city.trim();
+      const isComplete = !!age && !!stateName.trim() && !!city.trim()
+        && !placeNameError('State', stateName) && !placeNameError('City', city);
 
       return (
         <ScrollView style={{flex: 1, marginHorizontal: 0}} contentContainerStyle={[styles.scrollStepContent, { paddingBottom: insets.bottom + 40 }]} showsVerticalScrollIndicator={false}>
@@ -1751,7 +1822,7 @@ export function LoginScreen({ navigation, route }: any) {
                 <Text style={styles.fieldLabel}>Identity (gender)</Text>
               </View>
               <SelectionPills
-                options={['Male', 'Female', 'Other']}
+                options={GENDER_OPTIONS}
                 selected={gender}
                 onSelect={setGender}
               />
@@ -1765,7 +1836,7 @@ export function LoginScreen({ navigation, route }: any) {
                 <Text style={styles.fieldLabel}>Marital status</Text>
               </View>
               <SelectionPills 
-                options={['Single', 'Married']} 
+                options={MARITAL_OPTIONS}
                 selected={maritalStatus} 
                 onSelect={setMaritalStatus} 
               />
@@ -1779,7 +1850,8 @@ export function LoginScreen({ navigation, route }: any) {
                 <Text style={styles.fieldLabel}>Employment</Text>
               </View>
               <SelectionPills
-                options={['Student', 'Employed', 'Business', 'Unemployed']}
+                options={EMPLOYMENT_OPTIONS}
+                labelOf={employmentLabel}
                 selected={employment}
                 onSelect={setEmployment}
               />
@@ -1821,6 +1893,7 @@ export function LoginScreen({ navigation, route }: any) {
 
       <SafeAreaView style={{ flex: 1 }}>
         <LinearGradient colors={isBlackFriday() ? ['#000000', '#1c1c1c'] : ['#064e3b', '#15803d']} style={[styles.header, (diwali || kids) && winWidth < 768 && { paddingTop: 44 }, kids && { overflow: 'hidden' }, isBlackFriday() && bfHeaderEdge]}>
+
           {isBlackFriday() && <BFHeaderWatermark />}
           {diwali && <DiwaliHeaderDecor wide={winWidth >= 768} />}
           {kids && <KidsHeaderDecor wide={winWidth >= 768} />}
@@ -1849,9 +1922,28 @@ export function LoginScreen({ navigation, route }: any) {
         </LinearGradient>
 
         <View style={[styles.body, (step === 'demographics' || step === 'referral_bonus' || step === 'welcome_celebration') && { paddingHorizontal: 0, paddingBottom: 0 }]}>
-          {renderStep()}
+          {/* A key per step: each step gets fresh inputs. Reusing the previous step's
+              TextInput carried its secure/OTP settings over, so the OTP field was
+              masked and the new password field took no input on iOS (KAR-592). */}
+          <React.Fragment key={step === 'reset_password' ? `reset_${resetSubStep}` : step}>
+            {renderStep()}
+          </React.Fragment>
         </View>
       </SafeAreaView>
+
+      <ScheduledDeletionModal
+        visible={!!pendingDeletion}
+        deletionScheduledAt={pendingDeletion?.at}
+        restoreToken={pendingDeletion?.token}
+        onClose={() => setPendingDeletion(null)}
+        onRestored={() => {
+          setPendingDeletion(null);
+          reconnect();
+          navigation.replace('App');
+          consumePendingDeepLink(navigation);
+          showAlert('Account restored', 'Your account has been restored.');
+        }}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -1912,6 +2004,9 @@ const useStyles = makeStyles((c) => ({
   inputContainer: { position: 'relative', justifyContent: 'center' },
   iconWrapper: { position: 'absolute', left: 16, zIndex: 1 },
   input: {
+    // Explicit 0: iOS can reuse a native input from an OTP box (letterSpacing 8),
+    // and the spacing then sticks to this placeholder ("E m a i l  o r ...").
+    letterSpacing: 0,
     height: 56,
     borderRadius: 16,
     backgroundColor: c.inputBg,

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { View, ActivityIndicator, StyleSheet, Platform, Linking } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, getStateFromPath } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { getToken } from '../utils/tokenStore';
 import { addNotificationResponseListener, getLastNotificationResponse, markNotificationOpened } from '../utils/notifications';
@@ -94,6 +94,9 @@ const EVENTHUB_LINKS = {
   AdminEvents: 'admin/events',
   CertificateVerify: 'verify/:certId',
 };
+
+const ManageAccountScreen = lazyScreen(() => import('../screens/ManageAccountScreen'), (m) => m.ManageAccountScreen);
+const NotificationSettingsScreen = lazyScreen(() => import('../screens/NotificationSettingsScreen'), (m) => m.NotificationSettingsScreen);
 
 export function RootNavigator() {
   const [isLoggedIn, setIsLoggedIn] = useState<boolean | null>(null);
@@ -201,6 +204,10 @@ export function RootNavigator() {
             RedeemHistory: 'RedeemHistory',
             Donation: 'Donation',
             Transfer: 'Transfer',
+            // Public "delete my account" URL for the Play Store listing:
+            // /ManageAccount?mode=delete (logged-out visitors sign in first).
+            ManageAccount: 'ManageAccount',
+            NotificationSettings: 'NotificationSettings',
             AboutUs: 'AboutUs',
             News: 'news',
             Blog: 'blog',
@@ -220,6 +227,10 @@ export function RootNavigator() {
             NotFound: '*',
           },
     },
+    // A signed-in user who taps a referral link (/login?ref=CODE) in the app gets
+    // Home, not the Login screen.
+    getStateFromPath: (path: string, options: any) =>
+      getStateFromPath(Platform.OS !== 'web' && isLoggedIn && /^\/?login(\?|$)/i.test(path) ? 'Dashboard' : path, options),
   }), [isLoggedIn]);
 
   if (isLoggedIn === null) {
@@ -278,6 +289,8 @@ export function RootNavigator() {
         <Stack.Screen name="RedeemHistory" component={RedeemHistoryScreen} />
         <Stack.Screen name="Donation" component={DonationScreen} />
         <Stack.Screen name="Transfer" component={TransferScreen} />
+        <Stack.Screen name="ManageAccount" component={ManageAccountScreen} />
+        <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} />
         <Stack.Screen name="AboutUs" component={AboutUsScreen} />
         <Stack.Screen name="News" component={NewsScreen} />
         <Stack.Screen name="Blog" component={BlogScreen} />

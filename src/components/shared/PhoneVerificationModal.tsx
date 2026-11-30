@@ -16,11 +16,13 @@ export function PhoneVerificationModal({
   onClose,
   onVerified,
   initialPhone = '',
+  reason = 'Please verify a phone number to continue booking your pickup.',
 }: {
   visible: boolean;
   onClose: () => void;
   onVerified: () => void;
   initialPhone?: string;
+  reason?: string;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -82,7 +84,12 @@ export function PhoneVerificationModal({
       onVerified();
     } catch (error: any) {
       if (dismissedRef.current) return; // closed mid-flight — don't pop a stray alert
-      showAlert('Verification failed', error?.response?.data?.message || error?.message || 'Please try again.');
+      const msg = error?.response?.data?.message || error?.message || '';
+      if (/already in use/i.test(msg)) {
+        showAlert('Number already in use', 'This number is linked to another account. Please contact support at info@0waste.co.in.');
+        return;
+      }
+      showAlert('Verification failed', msg || 'Please try again.');
     } finally {
       setLoading(false);
     }
@@ -102,9 +109,7 @@ export function PhoneVerificationModal({
             </View>
             <Text style={styles.title}>Verify your phone number</Text>
             <Text style={styles.sub}>
-              {step === 'phone'
-                ? 'Please verify a phone number to continue booking your pickup.'
-                : `Enter the 6-digit code sent to +91 ${phone}.`}
+              {step === 'phone' ? reason : `Enter the 6-digit code sent to +91 ${phone}.`}
             </Text>
 
             {step === 'phone' ? (
@@ -165,7 +170,9 @@ const useStyles = makeStyles((c) => ({
   title: { fontSize: 19, fontWeight: '800', color: c.text, marginBottom: 8 },
   sub: { fontSize: 14, color: c.textMuted, lineHeight: 20, marginBottom: 20 },
   inputRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: c.inputBg, borderRadius: 14, borderWidth: 1, borderColor: c.border, paddingHorizontal: 14, height: 52, marginBottom: 16 },
-  input: { flex: 1, fontSize: 15, color: c.text, fontWeight: '600' },
+  // letterSpacing 0 on purpose: iOS can reuse a native input that had the OTP's
+  // spacing, and without an explicit value the spacing sticks to the placeholder.
+  input: { flex: 1, fontSize: 15, color: c.text, fontWeight: '600', letterSpacing: 0 },
   otpInput: { textAlign: 'center', letterSpacing: 8, fontSize: 20 },
   primaryBtn: { height: 52, borderRadius: 14, backgroundColor: '#16a34a', alignItems: 'center', justifyContent: 'center' },
   btnDisabled: { opacity: 0.6 },

@@ -1,10 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Modal, ScrollView } from 'react-native';
-import { MapPin, ChevronDown, X, Search } from 'lucide-react-native';
+import { MapPin, ChevronDown, X, Search, Building2 } from 'lucide-react-native';
 import { INDIA_STATES, INDIA_STATES_CITIES } from '../../data/indiaStatesCities';
 import { useTheme, makeStyles } from '../../theme';
 
 const OTHER = 'Other';
+
+export const placeNameError = (label: 'City' | 'State', value: string) => {
+  const v = value.trim();
+  if (!v) return '';
+  if (/[^A-Za-z .'\-&()]/.test(v) || !/[A-Za-z]/.test(v)) return `${label} can only contain letters, spaces and . ' - & ( )`;
+  if (v.length < 2 || v.length > 50) return `${label} must be 2 to 50 characters`;
+  return '';
+};
 
 // "delhi" / "NEW delhi" -> "Delhi" / "New Delhi"
 const titleCase = (s: string) =>
@@ -101,6 +109,8 @@ export function StateCityFields({ state, city, setState, setCity, showErrors = f
     if (city && list.length && !list.includes(city)) setCityOther(true);
   }, [state, city]);
 
+  const stateError = placeNameError('State', state);
+  const cityError = placeNameError('City', city);
   const stateOptions = [...INDIA_STATES, OTHER];
   const cityList = state && INDIA_STATES_CITIES[state] ? INDIA_STATES_CITIES[state] : [];
   const cityOptions = [...cityList, OTHER];
@@ -115,22 +125,42 @@ export function StateCityFields({ state, city, setState, setCity, showErrors = f
     else { setCityOther(false); setCity(v); }
   };
 
+  // Back to the pick-list, e.g. after a misspelt custom value: clearing the text
+  // or tapping "Choose from the list" brings the dropdown back.
+  const backToStateList = () => { setStateOther(false); setState(''); setCityOther(false); setCity(''); };
+  const backToCityList = () => { setCityOther(false); setCity(''); };
+  const onStateText = (v: string) => { if (!v && state) backToStateList(); else setState(v); };
+  const onCityText = (v: string) => { if (!v && city && cityList.length) backToCityList(); else setCity(v); };
+
   return (
     <>
       <View style={s.section}>
         <View style={s.labelRow}><MapPin size={18} color={colors.text} /><Text style={s.label}>State</Text></View>
         {stateOther ? (
-          <TextInput style={[s.input, showErrors && !state.trim() && s.inputError]} placeholder="Enter your state" placeholderTextColor={colors.textFaint} value={state} onChangeText={setState} autoCapitalize="words" />
+          <>
+            <TextInput style={[s.input, ((showErrors && !state.trim()) || !!stateError) && s.inputError]} placeholder="Enter your state" placeholderTextColor={colors.textFaint} value={state} onChangeText={onStateText} autoCapitalize="words" maxLength={50} />
+            <TouchableOpacity onPress={backToStateList} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+              <Text style={s.switchLink}>Choose from the list</Text>
+            </TouchableOpacity>
+          </>
         ) : (
           <Dropdown value={state} placeholder="Select state" options={stateOptions} onSelect={onStateSelect} />
         )}
         {showErrors && !state.trim() && <Text style={s.errorText}>Please {stateOther ? 'enter' : 'select'} your state</Text>}
+        {!!stateError && <Text style={s.errorText}>{stateError}</Text>}
       </View>
 
       <View style={s.section}>
-        <View style={s.labelRow}><MapPin size={18} color={colors.text} /><Text style={s.label}>City</Text></View>
+        <View style={s.labelRow}><Building2 size={18} color={colors.text} /><Text style={s.label}>City</Text></View>
         {cityOther ? (
-          <TextInput style={[s.input, showErrors && !city.trim() && s.inputError]} placeholder="Enter your city" placeholderTextColor={colors.textFaint} value={city} onChangeText={setCity} autoCapitalize="words" />
+          <>
+            <TextInput style={[s.input, ((showErrors && !city.trim()) || !!cityError) && s.inputError]} placeholder="Enter your city" placeholderTextColor={colors.textFaint} value={city} onChangeText={onCityText} autoCapitalize="words" maxLength={50} />
+            {cityList.length > 0 && (
+              <TouchableOpacity onPress={backToCityList} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                <Text style={s.switchLink}>Choose from the list</Text>
+              </TouchableOpacity>
+            )}
+          </>
         ) : (
           <Dropdown
             value={city}
@@ -141,6 +171,7 @@ export function StateCityFields({ state, city, setState, setCity, showErrors = f
           />
         )}
         {showErrors && !city.trim() && <Text style={s.errorText}>Please {cityOther ? 'enter' : 'select'} your city</Text>}
+        {!!cityError && <Text style={s.errorText}>{cityError}</Text>}
       </View>
     </>
   );
@@ -148,6 +179,7 @@ export function StateCityFields({ state, city, setState, setCity, showErrors = f
 
 const useStyles = makeStyles((c) => ({
   section: { marginBottom: 4 },
+  switchLink: { color: '#15803d', fontSize: 13, fontWeight: '700', marginTop: 6, marginBottom: 4 },
   inputError: { borderColor: c.danger },
   errorText: { fontSize: 12, color: c.danger, fontWeight: '600', marginTop: 6, marginLeft: 2 },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
