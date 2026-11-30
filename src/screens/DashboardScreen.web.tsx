@@ -42,6 +42,7 @@ const FEATURE_DETAILS = [
     benefit: 'Bonus coins for every friend',
     gradient: ['#881337', '#e11d48'] as [string, string],
     accent: '#fb7185',
+    ctaLabel: 'Invite friends', navTarget: 'Referral',
   },
   {
     id: 'knowledge', title: 'Knowledge hub', emoji: '📚', icon: BookOpen,
@@ -58,6 +59,7 @@ const FEATURE_DETAILS = [
     benefit: 'Earn coins on every pickup',
     gradient: ['#052e16', '#15803d'] as [string, string],
     accent: '#4ade80',
+    ctaLabel: 'Schedule now', navTarget: 'SchedulePickup',
   },
   {
     id: 'quiz', title: 'Daily eco-quiz', emoji: '🧠', icon: Gamepad2, route: 'Quiz',
@@ -74,6 +76,7 @@ const FEATURE_DETAILS = [
     benefit: 'Zero wait for rewards',
     gradient: ['#312e81', '#4f46e5'] as [string, string],
     accent: '#818cf8',
+    ctaLabel: 'View my wallet', navTarget: 'Wallet',
   },
 ];
 
@@ -574,6 +577,22 @@ export function DashboardScreen({ navigation, route }: any) {
                   <CheckCircle2 size={18} color={selectedFeature.accent} />
                   <Text style={[z.modalBenefitText, { color: selectedFeature.accent }]}>{selectedFeature.benefit}</Text>
                 </View>
+
+                {(selectedFeature as any).navTarget && (
+                  <TouchableOpacity
+                    style={[z.modalCta, { backgroundColor: selectedFeature.gradient[1] }]}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      const target = (selectedFeature as any).navTarget;
+                      setSelectedFeature(null);
+                      nav(target);
+                    }}
+                  >
+                    <Text style={z.modalCtaText}>{(selectedFeature as any).ctaLabel}</Text>
+                    <ArrowRight size={16} color="#ffffff" />
+                  </TouchableOpacity>
+                )}
               </View>
             </TouchableOpacity>
           </TouchableOpacity>
@@ -691,6 +710,8 @@ const useStyles = makeStyles((c) => ({
   modalStepText: { fontSize: 15, fontWeight: '600', color: c.textMuted, flex: 1 },
   modalBenefit: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, padding: 14, borderRadius: 14, borderWidth: 1 },
   modalBenefitText: { fontSize: 14, fontWeight: '800' },
+  modalCta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 16, height: 48, borderRadius: 14 },
+  modalCtaText: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
 
   // Welcome bonus banner
   welcomeBonusBanner: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 18, padding: 16 },
