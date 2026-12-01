@@ -70,7 +70,12 @@ function calculate(a, sessionId, n) {
     totalKgCO2ePerYear: r2(total * 12),
     score: r2(Math.max(0, 100 - total / 20)),
     category: total < 250 ? 'low' : total < 450 ? 'medium' : 'high',
-    tips: [`Your biggest source is ${top}. (Local test data: these numbers are placeholders.)`],
+    // Same shape as the backend's tips (up to 3, each ending in a saving); placeholder numbers.
+    tips: [
+      `Cut back on ${top} first, it's your biggest source. That could save about ${Math.round(breakdown[top] * 0.1)} kg CO₂e a month. (Local test data: placeholder numbers.)`,
+      'Use 10% fewer electricity units: switch appliances off at the plug. That could save about 10 kg CO₂e a month. (Local test data.)',
+      'Take the train instead of one short flight a year. That could save about 5 kg CO₂e a month. (Local test data.)',
+    ],
     periodLabel: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
@@ -128,10 +133,17 @@ function createCarbonMock() {
         if (!u.session) return send(404, null, 'No active session — call /session/start first');
         const { category, answer } = body;
         const expected = ORDER[u.session.answers.length];
-        if (category !== expected) return send(400, null, `Expected category "${expected}"`);
+        // Like the backend: an already-answered topic can be answered again (replaces it).
+        const earlier = ORDER.indexOf(category);
+        const isChange = earlier >= 0 && earlier < u.session.answers.length;
+        if (!isChange && category !== expected) return send(400, null, `Expected category "${expected}"`);
         const shape = SHAPES[category];
         const keys = Object.keys(answer || {});
         if (keys.length !== Object.keys(shape).length || !keys.every((k) => shape[k] && shape[k](answer[k]))) return send(400, null, `Invalid answer for ${category}`);
+        if (isChange) {
+          u.session.answers[earlier] = answer;
+          return send(200, { extracted: answer, nextQuestion: next(), completed: false, changed: true });
+        }
         u.session.answers.push(answer);
         if (u.session.answers.length < ORDER.length) return send(200, { extracted: answer, nextQuestion: next(), completed: false });
         const a = Object.fromEntries(ORDER.map((c, i) => [c, u.session.answers[i]]));
@@ -144,6 +156,14 @@ function createCarbonMock() {
         if (!u.results.length) return send(404, null, 'No completed assessment');
         const [r, prev] = u.results;
         return send(200, { result: r, comparison: prev ? { deltaKgCO2ePerMonth: r2(r.totalKgCO2ePerMonth - prev.totalKgCO2ePerMonth), improved: r.totalKgCO2ePerMonth < prev.totalKgCO2ePerMonth, previousPeriodLabel: prev.periodLabel } : null });
+      }
+      // "Email me my report": like the real backend (404 / 3 per hour) but sends nothing.
+      if (req.method === 'POST' && p === '/result/email') {
+        if (!u.results.length) return send(404, null, 'No completed carbon footprint assessment found yet.');
+        u.emailsSent = (u.emailsSent || []).filter((t) => Date.now() - t < 60 * 60 * 1000);
+        if (u.emailsSent.length >= 3) return send(429, null, 'You can email your report up to 3 times an hour. Please try again later.');
+        u.emailsSent.push(Date.now());
+        return send(200, { sentTo: 'yo***@example.com' }, 'Your report is on its way to your email. (Local test: no email is sent.)');
       }
       if (req.method === 'GET' && p === '/result/history') {
         const page = parseInt(url.searchParams.get('page') || '1', 10);

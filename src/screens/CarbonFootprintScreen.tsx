@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StatusBar, ActivityIndicator, Platform, Modal } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Leaf, History, ChevronLeft, ChevronRight, Target, Lightbulb, Calculator, LineChart, TrendingDown, TrendingUp, Award, BarChart3, CheckCircle2, CalendarClock, Share2 } from 'lucide-react-native';
+import { Leaf, History, ChevronLeft, ChevronRight, Target, Lightbulb, Calculator, LineChart, TrendingDown, TrendingUp, Award, BarChart3, CheckCircle2, CalendarClock, Share2, X, Mail } from 'lucide-react-native';
 import { WebFooter } from '../components/shared/WebFooter';
-import { useTheme, makeStyles } from '../theme';
+import { useTheme, makeStyles, lightColors } from '../theme';
 import {
   carbonService, CarbonResult, CarbonComparison, CarbonSummary, CarbonGoalState, CARBON_CATEGORY_ORDER, CarbonCategoryKey,
 } from '../services/carbon';
-import { CARBON_CATEGORIES, BAND_LABELS, formatKg, formatAssessed, formatPeriod, showCarbonError } from '../utils/carbon';
+import { CARBON_CATEGORIES, BAND_LABELS, formatKg, formatAssessed, formatPeriod, showCarbonError, formatShare } from '../utils/carbon';
 import { showAlert } from '../utils/alert';
-import { CarbonDonut, useCountUp } from '../components/carbon/CarbonVisuals';
+import { CarbonDonut, EmptyValue, useCountUp } from '../components/carbon/CarbonVisuals';
 import { EarthBuddy } from '../components/carbon/EarthBuddy';
 import { ShareSheet } from '../components/carbon/ShareSheet';
+import { DrivingComparison } from '../components/carbon/CarbonExplain';
+import { CarbonInfoButton } from '../components/carbon/CarbonInfoButton';
 
 // Results are monthly; after this many days the hub invites a fresh check-in.
 const CHECK_IN_DAYS = 30;
@@ -21,6 +23,16 @@ const GOAL_OPTIONS = [
   { percent: 10, meta: 'A steady push' },
   { percent: 20, meta: 'A big stretch' },
 ];
+
+// "48%", or "<1%" for a very small share (KAR-651).
+const shortShare = (kg: number, total: number) => {
+  const s = formatShare(kg, total);
+  return s === 'under 1%' ? '<1%' : s;
+};
+
+// The key insight under the breakdown: the biggest source, its share and the app's tip for it.
+const insightText = (key: CarbonCategoryKey, share: string) =>
+  `${CARBON_CATEGORIES[key].label} ${key === 'flights' ? 'contribute' : 'contributes'} the most to your footprint (${share}). ${CARBON_CATEGORIES[key].tip.body}`;
 
 // Layout, cards, banner and action row deliberately mirror WalletScreen.
 export function CarbonFootprintScreen({ navigation }: any) {
@@ -70,6 +82,23 @@ export function CarbonFootprintScreen({ navigation }: any) {
   const [shareOpen, setShareOpen] = useState(false);
   const shareResult = () => setShareOpen(true);
 
+  // "Email me this report": the backend emails the latest result to the account's own address.
+  const [emailing, setEmailing] = useState(false);
+  const emailReport = async () => {
+    if (emailing) return;
+    setEmailing(true);
+    try {
+      const { sentTo } = await carbonService.emailReport();
+      showAlert('Report on its way', sentTo ? `We've sent your report to ${sentTo}.` : "We've sent your report to your email.");
+    } catch (error: any) {
+      // The 3-per-hour limit replies with plain text, so give it its own message.
+      if (error?.response?.status === 429) showAlert("Couldn't email your report", 'You can email your report up to 3 times an hour. Please try again later.');
+      else showCarbonError("Couldn't email your report", error);
+    } finally {
+      setEmailing(false);
+    }
+  };
+
   // A goal needs a result to start from.
   const openGoalSheet = () => {
     if (!latest) {
@@ -102,15 +131,16 @@ export function CarbonFootprintScreen({ navigation }: any) {
         .map((key) => ({ key, kg: latest.breakdown?.[key] }))
         .filter((r): r is { key: CarbonCategoryKey; kg: number } => typeof r.kg === 'number')
     : [];
-  const maxKg = Math.max(0, ...rows.map((r) => r.kg));
   const total = latest?.totalKgCO2ePerMonth ?? 0;
   const top = rows.reduce<(typeof rows)[number] | null>((best, r) => (r.kg > (best?.kg ?? 0) ? r : best), null);
   // The backend's tips aren't tied to a category, so one never goes under a
   // "<category> is your biggest source" title; without one, use the app's tip
   // for the biggest category.
-  const tip = latest?.tips?.[0]
-    ? { title: 'Tip for you', body: latest.tips[0] }
-    : top ? CARBON_CATEGORIES[top.key].tip : null;
+  // Up to 3 tips from the backend, numbered when there's more than one.
+  const backendTips = (latest?.tips ?? []).slice(0, 3);
+  const tip = backendTips.length
+    ? { title: backendTips.length > 1 ? 'Ways to bring it down' : 'Tip for you', body: backendTips[0], items: backendTips }
+    : top ? { ...CARBON_CATEGORIES[top.key].tip, items: [] as string[] } : null;
   const band = latest?.category ? BAND_LABELS[latest.category] : undefined;
   const shownTotal = useCountUp(total);
   // Monthly habit loop: days since the latest result, and when the next check-in is due.
@@ -145,16 +175,8 @@ export function CarbonFootprintScreen({ navigation }: any) {
               </TouchableOpacity>
               <Text style={styles.headerTitle} numberOfLines={2} accessibilityRole="header">My carbon footprint</Text>
             </View>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              {latest && (
-                <TouchableOpacity style={styles.iconBtn} onPress={shareResult} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Share my result">
-                  <Share2 size={18} color="white" />
-                </TouchableOpacity>
-              )}
-              <TouchableOpacity style={styles.iconBtn} onPress={openJourney} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="My carbon journey">
-                <History size={18} color="white" />
-              </TouchableOpacity>
-            </View>
+            {/* "What is a carbon footprint?" (KAR-586) */}
+            <CarbonInfoButton size={22} style={styles.iconBtn} />
           </View>
 
           {/* Glass card */}
@@ -170,13 +192,14 @@ export function CarbonFootprintScreen({ navigation }: any) {
                 </View>
               )}
             </View>
-            <TouchableOpacity style={styles.bigRow} onPress={latest ? openJourney : startAssessment} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={latest ? `${formatKg(total)} kilograms CO2e per month. Open my carbon journey` : 'Calculate my footprint'}>
+            <View style={styles.bigRow} accessible accessibilityLabel={latest ? `${formatKg(total)} kilograms CO2e per month` : 'Not calculated yet'}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.bigValue}>{latest ? formatKg(Math.round(shownTotal * 10) / 10) : '—'}</Text>
+                {latest ? <Text style={styles.bigValue}>{formatKg(Math.round(shownTotal * 10) / 10)}</Text> : <EmptyValue />}
                 <Text style={styles.unitTag} numberOfLines={2}>{latest ? `kg CO₂e / month${band ? ` · ${band.label}` : ''}` : 'Not calculated yet'}</Text>
               </View>
               <EarthBuddy size={88} wave cheer />
-            </TouchableOpacity>
+            </View>
+            {latest && <DrivingComparison totalKgPerMonth={total} onDark />}
 
             {/* Earth Buddy's speech bubble, pointing up at the mascot */}
             <View style={styles.speech} accessibilityLiveRegion="polite">
@@ -190,7 +213,7 @@ export function CarbonFootprintScreen({ navigation }: any) {
                 onPress={startAssessment}
                 activeOpacity={0.8}
                 accessibilityRole="button"
-                accessibilityLabel={checkInDue ? 'Time for your monthly check-in. Recalculate' : `Next check-in in ${daysLeft} days. Recalculate now`}
+                accessibilityLabel={checkInDue ? 'Time for your monthly check-in. Calculate again' : daysLeft === 1 ? 'Next check-in tomorrow. Calculate again now' : `Next check-in in ${daysLeft} days. Calculate again now`}
               >
                 <CalendarClock size={14} color={checkInDue ? '#052e16' : '#86efac'} />
                 <Text style={[styles.checkInText, checkInDue && { color: '#052e16' }]}>
@@ -206,9 +229,9 @@ export function CarbonFootprintScreen({ navigation }: any) {
               <View style={styles.col}>
                 <View style={styles.colLabelRow}>
                   <LineChart size={13} color="#fcd34d" />
-                  <Text style={styles.colLabel}>Average</Text>
+                  <Text style={styles.colLabel}>All-time average</Text>
                 </View>
-                <Text style={styles.colValue}>{summary ? `${formatKg(summary.averageKgCO2ePerMonth)} kg` : '—'}</Text>
+                {summary ? <Text style={styles.colValue}>{`${formatKg(summary.averageKgCO2ePerMonth)} kg`}</Text> : <EmptyValue size="small" />}
                 <Text style={styles.colSub}>
                   {summary ? `per month · ${summary.totalAssessments.toLocaleString()} ${summary.totalAssessments === 1 ? 'assessment' : 'assessments'}` : 'No assessments yet'}
                 </Text>
@@ -217,10 +240,10 @@ export function CarbonFootprintScreen({ navigation }: any) {
               <View style={styles.col}>
                 <View style={styles.colLabelRow}>
                   <Award size={13} color="#86efac" />
-                  <Text style={styles.colLabel}>Best</Text>
+                  <Text style={styles.colLabel}>Lowest</Text>
                 </View>
-                <Text style={styles.colValue}>{summary ? `${formatKg(summary.bestKgCO2ePerMonth)} kg` : '—'}</Text>
-                <Text style={styles.colSub}>lowest per month</Text>
+                {summary ? <Text style={styles.colValue}>{`${formatKg(summary.bestKgCO2ePerMonth)} kg`}</Text> : <EmptyValue size="small" />}
+                <Text style={styles.colSub}>your lowest so far</Text>
               </View>
             </View>
           </View>
@@ -244,11 +267,20 @@ export function CarbonFootprintScreen({ navigation }: any) {
             <Lightbulb size={20} color="#0ea5e9" />
             <View style={{ flex: 1 }}>
               <Text style={styles.tipTitle}>{tip.title}</Text>
-              <Text style={styles.tipText}>{tip.body}</Text>
+              {tip.items.length > 1 ? (
+                tip.items.map((t, i) => (
+                  <View key={i} style={styles.tipRow}>
+                    <Text style={styles.tipNum}>{i + 1}</Text>
+                    <Text style={[styles.tipText, { flex: 1 }]}>{t}</Text>
+                  </View>
+                ))
+              ) : (
+                <Text style={styles.tipText}>{tip.body}</Text>
+              )}
             </View>
             {top?.key === 'waste' && (
               <TouchableOpacity style={styles.tipBtn} onPress={() => navigation.navigate('SchedulePickup')} activeOpacity={0.8} accessibilityRole="button">
-                <Text style={styles.tipBtnText}>Schedule</Text>
+                <Text style={styles.tipBtnText}>Book pickup</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -257,12 +289,22 @@ export function CarbonFootprintScreen({ navigation }: any) {
         {/* Action buttons — same pills as Wallet */}
         <View style={styles.actionRow}>
           <TouchableOpacity style={[styles.actionBtn, styles.actionBtnAmber]} onPress={openGoalSheet} activeOpacity={0.8} accessibilityRole="button">
-            <Target size={18} color="#d97706" />
-            <Text style={[styles.actionLabel, { color: '#d97706' }]} numberOfLines={1}>{goalState ? 'My goal' : 'Set goal'}</Text>
+            <Target size={18} color={isDark ? '#d97706' : '#b45309'} />
+            <Text style={[styles.actionLabel, { color: isDark ? '#d97706' : '#b45309' }]} numberOfLines={1}>{goalState ? 'My goal' : 'Set goal'}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.actionBtn, styles.actionBtnSky]} onPress={() => navigation.navigate('CarbonInsights')} activeOpacity={0.8} accessibilityRole="button">
-            <BarChart3 size={18} color="#0ea5e9" />
-            <Text style={[styles.actionLabel, { color: '#0ea5e9' }]} numberOfLines={1}>Insights</Text>
+            <BarChart3 size={18} color={isDark ? '#0ea5e9' : '#0369a1'} />
+            <Text style={[styles.actionLabel, { color: isDark ? '#0ea5e9' : '#0369a1' }]} numberOfLines={1}>Insights</Text>
+          </TouchableOpacity>
+          {latest && (
+            <TouchableOpacity style={[styles.actionBtn, styles.actionBtnViolet]} onPress={shareResult} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Share my result">
+              <Share2 size={18} color={isDark ? '#a78bfa' : '#7c3aed'} />
+              <Text style={[styles.actionLabel, { color: isDark ? '#a78bfa' : '#7c3aed' }]} numberOfLines={1}>Share</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity style={[styles.actionBtn, styles.actionBtnGreen]} onPress={openJourney} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="View my carbon journey">
+            <History size={18} color={isDark ? '#4ade80' : '#15803d'} />
+            <Text style={[styles.actionLabel, { color: isDark ? '#4ade80' : '#15803d' }]} numberOfLines={1}>View journey</Text>
           </TouchableOpacity>
         </View>
 
@@ -292,12 +334,12 @@ export function CarbonFootprintScreen({ navigation }: any) {
         )}
 
         {/* Breakdown, or the calculate CTA when there is no result yet */}
-        <View style={[styles.section, { marginBottom: 32 }]}>
+        <View style={styles.section}>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>Where it comes from</Text>
             {latest && (
               <TouchableOpacity style={styles.linkBtn} onPress={startAssessment} activeOpacity={0.8} accessibilityRole="button">
-                <Text style={styles.linkText}>Recalculate</Text>
+                <Text style={styles.linkText}>Recalculate footprint</Text>
                 <ChevronRight size={14} color={colors.primary} />
               </TouchableOpacity>
             )}
@@ -314,7 +356,7 @@ export function CarbonFootprintScreen({ navigation }: any) {
                 <EarthBuddy size={76} wave />
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <Text style={styles.ctaTitle}>{inProgress ? 'Pick up where you left off' : "What's your carbon footprint?"}</Text>
-                  <Text style={styles.rowMeta}>Six quick questions about travel, home, food and more · about 2 minutes</Text>
+                  <Text style={styles.rowMeta}>6 quick questions about travel, home, food and more · about 2 minutes</Text>
                 </View>
               </View>
               <TouchableOpacity style={styles.primaryPill} onPress={startAssessment} activeOpacity={0.8} accessibilityRole="button">
@@ -324,62 +366,99 @@ export function CarbonFootprintScreen({ navigation }: any) {
           ) : rows.length === 0 ? (
             <View style={styles.stateBox}>
               <Leaf size={48} color={colors.textFaint} />
-              <Text style={styles.emptyTitle}>No breakdown yet.</Text>
+              <Text style={styles.emptyTitle}>No breakdown yet</Text>
               <Text style={styles.emptyHint}>Your category details will show here.</Text>
             </View>
           ) : (
             <View style={styles.list}>
-              <View style={styles.donutCard}>
-                <CarbonDonut breakdown={latest.breakdown ?? {}} total={total} />
-                <View style={styles.legend}>
-                  {[...rows].sort((a, b) => b.kg - a.kg).map((r) => (
-                    <View key={r.key} style={styles.legendRow}>
-                      <View style={[styles.legendDot, { backgroundColor: CARBON_CATEGORIES[r.key].color }]} />
-                      <Text style={styles.legendLabel} numberOfLines={1}>{CARBON_CATEGORIES[r.key].label}</Text>
-                      <Text style={styles.legendPct}>{total > 0 ? Math.round((r.kg / total) * 100) : 0}%</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-              {rows.map((r) => {
-                const cat = CARBON_CATEGORIES[r.key];
-                const isTop = r.key === top?.key;
-                const pct = total > 0 ? Math.round((r.kg / total) * 100) : 0;
-                const width = maxKg > 0 ? `${Math.max((r.kg / maxKg) * 100, r.kg > 0 ? 4 : 0)}%` : '0%';
-                return (
-                  <View key={r.key} style={styles.rowCard} accessible accessibilityLabel={`${cat.label}, ${formatKg(r.kg)} kilograms CO2e, ${pct} percent`}>
-                    <View style={[styles.iconTile, { backgroundColor: tint(cat.bg) }]}>
-                      <cat.Icon size={20} color={cat.color} />
-                    </View>
-                    <View style={styles.rowContent}>
-                      <Text style={styles.rowTitle}>{cat.label}</Text>
-                      <View style={styles.barTrack}>
-                        <View style={[styles.barFill, { width: width as any, backgroundColor: cat.color }]} />
-                      </View>
-                      <Text style={styles.rowMeta}>{isTop ? `Biggest source · ${pct}% of your footprint` : `${pct}% of your footprint`}</Text>
-                    </View>
-                    <Text style={[styles.rowValue, { color: isTop ? '#e11d48' : '#d97706' }]}>{formatKg(r.kg)} kg</Text>
+              {/* One card like the design (KAR-651): donut with the total, a table of
+                  categories (bar, share, kg CO₂e), and a key insight for the biggest source. */}
+              <View style={styles.breakdownCard}>
+                <View style={styles.breakdownTop}>
+                  <View style={styles.donutWrap}>
+                    <CarbonDonut breakdown={latest.breakdown ?? {}} total={total} size={200} />
                   </View>
-                );
-              })}
+                  <View style={styles.table}>
+                    <View style={styles.tableHead}>
+                      <Text style={[styles.th, { flex: 1 }]}>Category</Text>
+                      <Text style={[styles.th, styles.colShare]}>Share</Text>
+                      <View style={[styles.colKg, styles.thKgRow]}>
+                        <Text style={styles.th}>Emissions</Text>
+                        {/* What CO₂e means: the same pop-up as the (?) icon (KAR-586) */}
+                        <CarbonInfoButton size={15} color={colors.textMuted} style={styles.thInfo} />
+                      </View>
+                    </View>
+                    {[...rows].sort((a, b) => b.kg - a.kg).map((r) => {
+                      const cat = CARBON_CATEGORIES[r.key];
+                      const share = shortShare(r.kg, total);
+                      // Bar length is the category's share of the whole footprint.
+                      const width = total > 0 ? `${Math.max((r.kg / total) * 100, r.kg > 0 ? 2 : 0)}%` : '0%';
+                      return (
+                        <View key={r.key} style={styles.tr} accessible accessibilityLabel={`${cat.label}, ${share.replace('<', 'under ').replace('%', ' percent')}, ${formatKg(r.kg)} kilograms CO2e a month`}>
+                          <View style={[styles.catIcon, { backgroundColor: cat.color }]}>
+                            <cat.Icon size={16} color="white" />
+                          </View>
+                          <Text style={styles.catLabel} numberOfLines={1}>{cat.label}</Text>
+                          <View style={styles.tBarTrack}>
+                            <View style={[styles.tBarFill, { width: width as any, backgroundColor: cat.color }]} />
+                          </View>
+                          <Text style={[styles.td, styles.colShare]}>{share}</Text>
+                          <Text style={[styles.tdKg, styles.colKg]}>{formatKg(r.kg)} kg CO₂e</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
+                {top && (
+                  <View style={styles.insight} accessible accessibilityLabel={`Key insight. ${insightText(top.key, shortShare(top.kg, total))}`}>
+                    <View style={styles.insightIcon}><Leaf size={18} color="white" /></View>
+                    <Text style={styles.insightTitle}>Key insight</Text>
+                    <View style={styles.insightDivider} />
+                    <Text style={styles.insightText}>
+                      <Text style={styles.insightStrong}>{CARBON_CATEGORIES[top.key].label}</Text>
+                      {` ${top.key === 'flights' ? 'contribute' : 'contributes'} the most to your footprint (`}
+                      <Text style={styles.insightStrong}>{shortShare(top.kg, total)}</Text>
+                      {`). ${CARBON_CATEGORIES[top.key].tip.body}`}
+                    </Text>
+                  </View>
+                )}
+              </View>
+              <TouchableOpacity
+                style={styles.emailBtn}
+                onPress={emailReport}
+                disabled={emailing}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Email me this report"
+                accessibilityState={{ busy: emailing }}
+              >
+                {emailing ? <ActivityIndicator size="small" color={isDark ? '#4ade80' : '#15803d'} /> : <Mail size={16} color={isDark ? '#4ade80' : '#15803d'} />}
+                <Text style={[styles.emailText, { color: isDark ? '#4ade80' : '#15803d' }]}>{emailing ? 'Sending…' : 'Email me this report'}</Text>
+              </TouchableOpacity>
               <Text style={styles.footnote}>
-                Calculated {formatAssessed(latest)}{latest.emissionFactorVersion ? ` · emission factors ${latest.emissionFactorVersion}` : ''}
+                Calculated {formatAssessed(latest)}{latest.emissionFactorVersion ? ` · emission factors ${formatPeriod(latest.emissionFactorVersion) ? `as of ${formatPeriod(latest.emissionFactorVersion)}` : latest.emissionFactorVersion}` : ''}
               </Text>
             </View>
           )}
         </View>
 
+        {/* Same space before the footer on every carbon screen, whatever section comes last (KAR-630). */}
+        <View style={{ height: Platform.OS === 'web' ? 48 : 32 }} />
         {Platform.OS === 'web' && <WebFooter />}
       </ScrollView>
 
-      <ShareSheet result={latest} visible={shareOpen} onClose={() => setShareOpen(false)} />
+      <ShareSheet result={latest} visible={shareOpen} onClose={() => setShareOpen(false)} reducedKg={typeof delta === 'number' && delta < 0 ? -delta : null} />
 
       {/* Set goal — web: centred dialog; native: bottom sheet (same as Wallet) */}
       <Modal visible={goalSheet} transparent animationType="fade" onRequestClose={() => setGoalSheet(false)}>
         <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setGoalSheet(false)}>
           <TouchableOpacity style={styles.sheet} activeOpacity={1}>
-            <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Set a monthly goal</Text>
+            <View style={styles.sheetTitleRow}>
+              <Text style={[styles.sheetTitle, { marginBottom: 0 }]}>Set a monthly goal</Text>
+              <TouchableOpacity onPress={() => setGoalSheet(false)} accessibilityRole="button" accessibilityLabel="Close" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <X size={22} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
             <Text style={styles.sheetHint}>
               {goalState
                 ? `Choosing a new goal starts your progress again from your latest result (${formatKg(total)} kg a month).`
@@ -428,20 +507,20 @@ const useStyles = makeStyles((c) => ({
     maxWidth: 800, width: '100%', alignSelf: 'center',
   },
   cardTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, minHeight: 26, gap: 8 },
-  cardLabel: { color: 'rgba(255,255,255,0.6)', fontSize: 13, fontWeight: '700', letterSpacing: 0.3, flexShrink: 1 },
+  cardLabel: { color: 'rgba(255,255,255,0.9)', fontSize: 13, fontWeight: '700', letterSpacing: 0.3, flexShrink: 1 },
   pill: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.12)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, gap: 6 },
   pillText: { color: 'white', fontSize: 11, fontWeight: '800' },
   bigRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   bigValue: { fontSize: 44, fontWeight: '900', color: 'white', letterSpacing: -1 },
-  unitTag: { color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: '600', letterSpacing: 0.3, marginTop: -2, flexShrink: 0 },
+  unitTag: { color: 'rgba(255,255,255,0.9)', fontSize: 12, fontWeight: '600', letterSpacing: 0.3, marginTop: -2, flexShrink: 0 },
   cardDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.12)', marginVertical: 16 },
   colsRow: { flexDirection: 'row', alignItems: 'stretch' },
   col: { flex: 1 },
   colDivider: { width: 1, backgroundColor: 'rgba(255,255,255,0.12)', marginHorizontal: 14 },
   colLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 6 },
-  colLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: '700' },
+  colLabel: { color: 'rgba(255,255,255,0.9)', fontSize: 12, fontWeight: '700' },
   colValue: { color: 'white', fontSize: 22, fontWeight: '900', letterSpacing: -0.5 },
-  colSub: { color: 'rgba(255,255,255,0.55)', fontSize: 11, fontWeight: '600', marginTop: 4 },
+  colSub: { color: 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: '600', marginTop: 4 },
 
   resumeBanner: {
     marginTop: 16, marginHorizontal: 16, padding: 14, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 12,
@@ -456,13 +535,17 @@ const useStyles = makeStyles((c) => ({
   },
   tipTitle: { color: '#0369a1', fontSize: 13, fontWeight: '900', marginBottom: 2 },
   tipText: { color: '#0c4a6e', fontSize: 12, fontWeight: '600', lineHeight: 17 },
-  tipBtn: { backgroundColor: '#0ea5e9', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 100, minWidth: 76, alignItems: 'center' },
+  tipRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 6 },
+  tipNum: { width: 18, height: 18, borderRadius: 9, overflow: 'hidden', textAlign: 'center', lineHeight: 18, fontSize: 11, fontWeight: '900', color: 'white', backgroundColor: '#0369a1' },
+  tipBtn: { backgroundColor: c === lightColors ? '#0369a1' : '#0ea5e9', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 100, minWidth: 76, alignItems: 'center' },
   tipBtnText: { color: 'white', fontWeight: '800', fontSize: 13 },
 
-  actionRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 10, marginTop: 20, maxWidth: 800, width: '100%', alignSelf: 'center' },
-  actionBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, paddingHorizontal: 6, borderRadius: 100, borderWidth: 1.5, backgroundColor: c.surface },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, gap: 10, marginTop: 20, maxWidth: 800, width: '100%', alignSelf: 'center' },
+  actionBtn: { flex: 1, minWidth: 140, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, paddingHorizontal: 6, borderRadius: 100, borderWidth: 1.5, backgroundColor: c.surface },
   actionBtnAmber: { borderColor: '#fcd34d' },
   actionBtnSky: { borderColor: '#bae6fd' },
+  actionBtnViolet: { borderColor: '#c4b5fd' },
+  actionBtnGreen: { borderColor: '#86efac' },
   actionLabel: { fontWeight: '800', fontSize: 13, flexShrink: 1 },
 
   section: { paddingHorizontal: 16, marginTop: 28, maxWidth: 800, width: '100%', alignSelf: 'center' },
@@ -471,10 +554,33 @@ const useStyles = makeStyles((c) => ({
   linkBtn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
   linkText: { fontSize: 12, color: c.primary, fontWeight: '600' },
   stateBox: { alignItems: 'center', paddingVertical: 40 },
-  emptyTitle: { color: c.textFaint, marginTop: 12, fontWeight: '600' },
-  emptyHint: { color: c.textFaint, fontSize: 12, marginTop: 4, textAlign: 'center' },
+  emptyTitle: { color: c.textMuted, marginTop: 12, fontWeight: '600' },
+  emptyHint: { color: c.textMuted, fontSize: 12, marginTop: 4, textAlign: 'center' },
 
   list: { gap: 10 },
+  breakdownCard: { padding: 18, backgroundColor: c.surface, borderRadius: 20, borderWidth: 1, borderColor: c.border, gap: 16 },
+  breakdownTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 20 },
+  donutWrap: { flexBasis: 220, flexGrow: 0, alignItems: 'center' },
+  table: { flexGrow: 1, flexBasis: 320, minWidth: 0, gap: 4 },
+  tableHead: { flexDirection: 'row', alignItems: 'center', backgroundColor: c.surfaceAlt, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 10, marginBottom: 4 },
+  th: { fontSize: 12, fontWeight: '800', color: c.textMuted },
+  thKgRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 2 },
+  thInfo: { width: 22, height: 22, borderRadius: 11, backgroundColor: 'transparent' },
+  colShare: { width: 52, textAlign: 'right' },
+  colKg: { width: 118, textAlign: 'right' },
+  tr: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, paddingHorizontal: 10 },
+  catIcon: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  catLabel: { width: 100, fontSize: 14, fontWeight: '800', color: c.text },
+  tBarTrack: { flex: 1, minWidth: 24, height: 8, borderRadius: 4, backgroundColor: c.surfaceAlt, overflow: 'hidden' },
+  tBarFill: { height: 8, borderRadius: 4 },
+  td: { fontSize: 14, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] },
+  tdKg: { fontSize: 13, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
+  insight: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, backgroundColor: c.primarySoft },
+  insightIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#16a34a', alignItems: 'center', justifyContent: 'center' },
+  insightTitle: { fontSize: 15, fontWeight: '900', color: c.primary },
+  insightDivider: { width: 1, alignSelf: 'stretch', backgroundColor: c.border },
+  insightText: { flex: 1, minWidth: 200, fontSize: 14, lineHeight: 20, color: c.text, fontWeight: '600' },
+  insightStrong: { fontWeight: '900' },
   rowCard: { flexDirection: 'row', alignItems: 'center', padding: 14, backgroundColor: c.surface, borderRadius: 16, borderWidth: 1, borderColor: c.border, elevation: 2, shadowColor: c.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8 },
   iconTile: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   rowContent: { flex: 1, marginLeft: 12, marginRight: 10 },
@@ -483,7 +589,9 @@ const useStyles = makeStyles((c) => ({
   rowValue: { fontSize: 15, fontWeight: '900' },
   barTrack: { height: 6, borderRadius: 3, backgroundColor: c.surfaceAlt, marginTop: 3, marginBottom: 5, overflow: 'hidden' },
   barFill: { height: 6, borderRadius: 3 },
-  footnote: { fontSize: 12, color: c.textFaint, marginTop: 6, textAlign: 'center' },
+  footnote: { fontSize: 12, color: c.textMuted, marginTop: 6, textAlign: 'center' },
+  emailBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'center', marginTop: 8, paddingVertical: 10, paddingHorizontal: 18, borderRadius: 100, borderWidth: 1.5, borderColor: '#86efac', backgroundColor: c.surface },
+  emailText: { fontSize: 14, fontWeight: '600' },
 
   ctaCard: { padding: 14, backgroundColor: c.surface, borderRadius: 16, borderWidth: 1, borderColor: c.border, elevation: 2, shadowColor: c.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, gap: 14 },
   ctaTop: { flexDirection: 'row', alignItems: 'center' },
@@ -494,12 +602,6 @@ const useStyles = makeStyles((c) => ({
   checkInDue: { backgroundColor: '#fcd34d' },
   checkInText: { color: 'white', fontSize: 12, fontWeight: '800' },
 
-  donutCard: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 20, padding: 18, backgroundColor: c.surface, borderRadius: 16, borderWidth: 1, borderColor: c.border },
-  legend: { flexGrow: 1, flexBasis: 160, maxWidth: 320, gap: 8 },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendLabel: { flex: 1, fontSize: 13, fontWeight: '700', color: c.text },
-  legendPct: { fontSize: 13, fontWeight: '800', color: c.textMuted, fontVariant: ['tabular-nums'] },
 
   speech: { marginTop: 10, backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: 14, paddingVertical: 9, paddingHorizontal: 13 },
   speechTail: { position: 'absolute', top: -6, right: 34, width: 12, height: 12, backgroundColor: 'rgba(255,255,255,0.95)', transform: [{ rotate: '45deg' }] },
@@ -518,11 +620,11 @@ const useStyles = makeStyles((c) => ({
     borderBottomLeftRadius: Platform.OS === 'web' ? 24 : 0, borderBottomRightRadius: Platform.OS === 'web' ? 24 : 0,
     padding: 22, paddingBottom: Platform.OS === 'web' ? 22 : 34, maxWidth: 560, width: '100%', alignSelf: 'center',
   },
-  sheetHandle: { width: 44, height: 5, borderRadius: 3, backgroundColor: c.border, alignSelf: 'center', marginBottom: 16 },
   sheetTitle: { fontSize: 18, fontWeight: '900', color: c.text, marginBottom: 4 },
+  sheetTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   sheetHint: { fontSize: 12.5, color: c.textMuted, fontWeight: '600', lineHeight: 18, marginTop: 6 },
   option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: c.border, backgroundColor: c.surfaceAlt, marginTop: 12 },
   optionIcon: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   optionName: { fontSize: 15, fontWeight: '800', color: c.text, marginBottom: 2 },
-  optionMeta: { fontSize: 12, color: c.textMuted, fontWeight: '600' },
+  optionMeta: { fontSize: 12, color: c === lightColors ? '#475569' : c.textMuted, fontWeight: '600' },
 }));

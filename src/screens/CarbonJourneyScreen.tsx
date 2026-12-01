@@ -1,26 +1,43 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StatusBar, ActivityIndicator, Platform } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ChevronLeft, LineChart, TrendingDown, TrendingUp, History, Clock } from 'lucide-react-native';
+import { ChevronLeft, LineChart, TrendingDown, TrendingUp, Minus, History, Clock, Share2 } from 'lucide-react-native';
 import { WebFooter } from '../components/shared/WebFooter';
 import { useTheme, makeStyles } from '../theme';
 import { carbonService, CarbonResult } from '../services/carbon';
-import { formatKg, formatAssessed, formatPeriod } from '../utils/carbon';
+import { formatKg, formatAssessed, chartDateLines } from '../utils/carbon';
+import { ShareSheet } from '../components/carbon/ShareSheet';
+import { EmptyValue } from '../components/carbon/CarbonVisuals';
 
 // Percentage change between two stored results — display only; the results
 // themselves are calculated and stored by the backend and never edited here.
-const pctChange = (current: number, previous: number) => (previous > 0 ? Math.round(((current - previous) / previous) * 100) : null);
+// Not rounded here, so the arrow always follows the real change (KAR-650): a 0.4%
+// rise must not round to 0 and show a "lower" arrow.
+const pctChange = (current: number, previous: number) => (previous > 0 ? ((current - previous) / previous) * 100 : null);
 
+// "12%", or "<1%" for a real change too small to show as a whole number.
+const pctLabel = (pct: number) => (Math.abs(pct) < 1 ? '<1%' : `${Math.round(Math.abs(pct))}%`);
+
+// Lower: green down arrow. Higher: red up arrow. Exactly the same: grey "No change", no arrow.
 function ChangeText({ pct, light }: { pct: number | null; light?: boolean }) {
   const { colors } = useTheme();
   if (pct === null) return null;
-  const down = pct <= 0;
+  if (pct === 0) {
+    const color = light ? 'white' : colors.textMuted;
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <Minus size={13} color={color} />
+        <Text style={{ color, fontSize: 12, fontWeight: '800' }}>No change</Text>
+      </View>
+    );
+  }
+  const down = pct < 0;
   const color = light ? 'white' : down ? colors.success : colors.danger;
   const Icon = down ? TrendingDown : TrendingUp;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       <Icon size={13} color={color} />
-      <Text style={{ color, fontSize: 12, fontWeight: '800' }}>{pct === 0 ? 'No change' : `${Math.abs(pct)}% ${down ? 'lower' : 'higher'}`}</Text>
+      <Text style={{ color, fontSize: 12, fontWeight: '800' }}>{`${pctLabel(pct)} ${down ? 'lower' : 'higher'}`}</Text>
     </View>
   );
 }
@@ -32,6 +49,10 @@ export function CarbonJourneyScreen({ navigation }: any) {
   const tint = (bg: string) => (isDark ? colors.surfaceAlt : bg);
   const [assessments, setAssessments] = useState<CarbonResult[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // The assessment being shared from the history list (null = share pop-up closed).
+  const [shareFor, setShareFor] = useState<CarbonResult | null>(null);
+  // The assessment just before the shared one (the list is newest first), to show how much it went down.
+  const shareOlder = shareFor ? assessments[assessments.indexOf(shareFor) + 1] : undefined;
 
   const fetchData = async () => {
     try {
@@ -88,7 +109,7 @@ export function CarbonJourneyScreen({ navigation }: any) {
             <View style={styles.bigRow}>
               <LineChart size={40} color="#86efac" />
               <View>
-                <Text style={styles.bigValue}>{current ? formatKg(current.totalKgCO2ePerMonth) : '—'}</Text>
+                {current ? <Text style={styles.bigValue}>{formatKg(current.totalKgCO2ePerMonth)}</Text> : <EmptyValue />}
                 <Text style={styles.unitTag}>kg CO₂e / month</Text>
               </View>
             </View>
@@ -98,13 +119,13 @@ export function CarbonJourneyScreen({ navigation }: any) {
             <View style={styles.colsRow}>
               <View style={styles.col}>
                 <Text style={styles.colLabel}>Previous</Text>
-                <Text style={styles.colValue}>{previous ? `${formatKg(previous.totalKgCO2ePerMonth)} kg` : '—'}</Text>
+                {previous ? <Text style={styles.colValue}>{`${formatKg(previous.totalKgCO2ePerMonth)} kg`}</Text> : <EmptyValue size="small" />}
                 <Text style={styles.colSub}>{previous ? formatAssessed(previous) : 'No earlier result'}</Text>
               </View>
               <View style={styles.colDivider} />
               <View style={styles.col}>
-                <Text style={styles.colLabel}>Since first</Text>
-                <Text style={styles.colValue}>{vsFirst !== null ? `${vsFirst > 0 ? '+' : ''}${vsFirst}%` : '—'}</Text>
+                <Text style={styles.colLabel}>Since your first</Text>
+                {vsFirst !== null ? <Text style={styles.colValue}>{vsFirst === 0 ? '0%' : `${vsFirst > 0 ? '+' : '-'}${pctLabel(vsFirst)}`}</Text> : <EmptyValue size="small" />}
                 <Text style={styles.colSub}>{first && first !== current ? `First on ${formatAssessed(first)}` : `${assessments.length.toLocaleString()} ${assessments.length === 1 ? 'assessment' : 'assessments'}`}</Text>
               </View>
             </View>
@@ -122,7 +143,7 @@ export function CarbonJourneyScreen({ navigation }: any) {
           <View style={styles.section}>
             <View style={styles.stateBox}>
               <History size={48} color={colors.textFaint} />
-              <Text style={styles.emptyTitle}>No assessments yet.</Text>
+              <Text style={styles.emptyTitle}>No assessments yet</Text>
               <Text style={styles.emptyHint}>Calculate your footprint to start your journey.</Text>
               <TouchableOpacity style={[styles.primaryPill, { marginTop: 20, paddingHorizontal: 24 }]} onPress={calculate} activeOpacity={0.8} accessibilityRole="button">
                 <Text style={styles.primaryPillText}>Calculate my footprint</Text>
@@ -156,8 +177,8 @@ export function CarbonJourneyScreen({ navigation }: any) {
                       <View key={a._id} style={styles.barCol}>
                         <Text style={[styles.barValue, latest && { color: colors.text }]}>{formatKg(a.totalKgCO2ePerMonth)}</Text>
                         <View style={[styles.bar, { height: h, backgroundColor: colors.primary, opacity: latest ? 1 : 0.35 }]} />
-                        <Text style={styles.barLabel} numberOfLines={1}>
-                          {formatPeriod(a.periodLabel, true) || new Date(a.createdAt).toLocaleDateString('en-US', { month: 'short' })}
+                        <Text style={styles.barLabel} numberOfLines={2}>
+                          {chartDateLines(a).join('\n')}
                         </Text>
                       </View>
                     );
@@ -167,7 +188,7 @@ export function CarbonJourneyScreen({ navigation }: any) {
             </View>
 
             {/* History — same rows as Wallet transactions. Records are read-only. */}
-            <View style={[styles.section, { marginBottom: 32 }]}>
+            <View style={styles.section}>
               <Text style={styles.sectionTitle}>All assessments</Text>
               <View style={styles.list}>
                 {assessments.map((a, i) => {
@@ -185,7 +206,11 @@ export function CarbonJourneyScreen({ navigation }: any) {
                           <Text style={styles.rowMeta}>{formatAssessed(a)}</Text>
                         </View>
                       </View>
-                      {older ? <ChangeText pct={pct} /> : <Text style={styles.firstTag}>First</Text>}
+                      {/* The first assessment has nothing to compare with: a plain dash (KAR-650). */}
+                      {older ? <ChangeText pct={pct} /> : <Text style={styles.firstTag} accessibilityLabel="First assessment, nothing to compare with">—</Text>}
+                      <TouchableOpacity style={styles.shareBtn} onPress={() => setShareFor(a)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Share this result from ${formatAssessed(a)}`} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                        <Share2 size={16} color={colors.primary} />
+                      </TouchableOpacity>
                     </View>
                   );
                 })}
@@ -198,8 +223,18 @@ export function CarbonJourneyScreen({ navigation }: any) {
           </>
         )}
 
+        {/* Same space before the footer on every carbon screen, whatever section comes last (KAR-630). */}
+        <View style={{ height: Platform.OS === 'web' ? 48 : 32 }} />
         {Platform.OS === 'web' && <WebFooter />}
       </ScrollView>
+
+      <ShareSheet
+        result={shareFor}
+        visible={!!shareFor}
+        onClose={() => setShareFor(null)}
+        reducedKg={shareFor && shareOlder ? shareOlder.totalKgCO2ePerMonth - shareFor.totalKgCO2ePerMonth : null}
+        past={!!shareFor && shareFor !== assessments[0]}
+      />
     </View>
   );
 }
@@ -214,24 +249,24 @@ const useStyles = makeStyles((c) => ({
 
   heroCard: { borderRadius: 24, padding: 20, backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', maxWidth: 800, width: '100%', alignSelf: 'center' },
   cardTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, minHeight: 26 },
-  cardLabel: { color: 'rgba(255,255,255,0.6)', fontSize: 13, fontWeight: '700', letterSpacing: 0.3 },
+  cardLabel: { color: 'rgba(255,255,255,0.9)', fontSize: 13, fontWeight: '700', letterSpacing: 0.3 },
   pill: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.12)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 },
   bigRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   bigValue: { fontSize: 44, fontWeight: '900', color: 'white', letterSpacing: -1 },
-  unitTag: { color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: '600', letterSpacing: 0.3, marginTop: -2 },
+  unitTag: { color: 'rgba(255,255,255,0.9)', fontSize: 12, fontWeight: '600', letterSpacing: 0.3, marginTop: -2 },
   cardDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.12)', marginVertical: 16 },
   colsRow: { flexDirection: 'row', alignItems: 'stretch' },
   col: { flex: 1 },
   colDivider: { width: 1, backgroundColor: 'rgba(255,255,255,0.12)', marginHorizontal: 14 },
-  colLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: '700', marginBottom: 6 },
+  colLabel: { color: 'rgba(255,255,255,0.9)', fontSize: 12, fontWeight: '700', marginBottom: 6 },
   colValue: { color: 'white', fontSize: 22, fontWeight: '900', letterSpacing: -0.5 },
-  colSub: { color: 'rgba(255,255,255,0.55)', fontSize: 11, fontWeight: '600', marginTop: 4 },
+  colSub: { color: 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: '600', marginTop: 4 },
 
   section: { paddingHorizontal: 16, marginTop: 28, maxWidth: 800, width: '100%', alignSelf: 'center' },
   sectionTitle: { fontSize: 18, fontWeight: '800', color: c.text, marginBottom: 16 },
   stateBox: { alignItems: 'center', paddingVertical: 40 },
-  emptyTitle: { color: c.textFaint, marginTop: 12, fontWeight: '600' },
-  emptyHint: { color: c.textFaint, fontSize: 12, marginTop: 4, textAlign: 'center' },
+  emptyTitle: { color: c.textMuted, marginTop: 12, fontWeight: '600' },
+  emptyHint: { color: c.textMuted, fontSize: 12, marginTop: 4, textAlign: 'center' },
 
   list: { gap: 10 },
   rowCard: { flexDirection: 'row', alignItems: 'center', padding: 14, backgroundColor: c.surface, borderRadius: 16, borderWidth: 1, borderColor: c.border, elevation: 2, shadowColor: c.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8 },
@@ -241,14 +276,15 @@ const useStyles = makeStyles((c) => ({
   rowMeta: { fontSize: 11, color: c.textMuted, fontWeight: '500' },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   firstTag: { fontSize: 12, fontWeight: '800', color: c.textMuted },
+  shareBtn: { marginLeft: 10, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surfaceAlt },
 
   chartCard: { alignItems: 'flex-end', justifyContent: 'space-around', paddingTop: 18, gap: 8 },
   barCol: { flex: 1, alignItems: 'center', maxWidth: 64 },
   barValue: { fontSize: 11, fontWeight: '800', color: c.textMuted, marginBottom: 4 },
   bar: { width: '70%', maxWidth: 36, borderRadius: 6 },
-  barLabel: { fontSize: 11, fontWeight: '600', color: c.textFaint, marginTop: 6 },
+  barLabel: { fontSize: 11, fontWeight: '600', color: c.textMuted, marginTop: 6, textAlign: 'center' },
 
   primaryPill: { backgroundColor: '#16a34a', borderRadius: 100, paddingVertical: 13, alignItems: 'center' },
   primaryPillText: { color: 'white', fontWeight: '800', fontSize: 14 },
-  footnote: { fontSize: 12, color: c.textFaint, marginTop: 12, textAlign: 'center' },
+  footnote: { fontSize: 12, color: c.textMuted, marginTop: 12, textAlign: 'center' },
 }));

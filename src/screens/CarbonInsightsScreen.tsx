@@ -6,7 +6,8 @@ import { ChevronLeft, BarChart3, TrendingDown, TrendingUp, Table2, Minus, Target
 import { WebFooter } from '../components/shared/WebFooter';
 import { useTheme, makeStyles } from '../theme';
 import { carbonService, CarbonResult, CarbonSummary, CarbonGoalState, CarbonCategoryKey, CARBON_CATEGORY_ORDER } from '../services/carbon';
-import { CARBON_CATEGORIES, formatKg, formatAssessed, formatPeriod } from '../utils/carbon';
+import { CARBON_CATEGORIES, formatKg, formatAssessed, chartDateLines } from '../utils/carbon';
+import { EmptyValue } from '../components/carbon/CarbonVisuals';
 
 // Carbon insights — the visual dashboard. Every number here comes from stored
 // results (GET /result/history) and the summary; the app only formats and compares
@@ -22,7 +23,6 @@ const RANGES: { key: Range; label: string; months: number | null }[] = [
 ];
 
 const pctChange = (current: number, previous: number) => (previous > 0 ? Math.round(((current - previous) / previous) * 100) : null);
-const monthLabel = (p: CarbonResult) => formatPeriod(p.periodLabel, true) || new Date(p.createdAt).toLocaleDateString('en-US', { month: 'short' });
 const catKg = (a: CarbonResult | undefined, key: CarbonCategoryKey) => a?.breakdown?.[key];
 const SVG_FONT = Platform.OS === 'web' ? 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' : undefined;
 
@@ -53,12 +53,16 @@ function Delta({ pct, suffix = 'vs last time' }: { pct: number | null; suffix?: 
   );
 }
 
-function StatTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+// value null: nothing to show in the chosen period, drawn as a thin dashed line (KAR-652).
+function StatTile({ label, value, sub }: { label: string; value: string | null; sub?: string }) {
   const styles = useStyles();
+  const { colors } = useTheme();
   return (
-    <View style={styles.tile} accessible accessibilityLabel={`${label}: ${value}${sub ? `, ${sub}` : ''}`}>
+    <View style={styles.tile} accessible accessibilityLabel={`${label}: ${value ?? 'no value'}${sub ? `, ${sub}` : ''}`}>
       <Text style={styles.tileLabel}>{label}</Text>
-      <Text style={styles.tileValue}>{value}</Text>
+      {value !== null
+        ? <Text style={styles.tileValue}>{value}</Text>
+        : <View style={{ marginTop: 4 }}><EmptyValue size="small" color={colors.textFaint} height={22} /></View>}
       {sub ? <Text style={styles.tileSub}>{sub}</Text> : null}
     </View>
   );
@@ -73,7 +77,8 @@ function TrendChart({ points, goal }: { points: CarbonResult[]; goal: number | n
   const [sel, setSel] = useState(points.length - 1);
   useEffect(() => setSel(points.length - 1), [points.length]);
 
-  const H = 170, X_BAND = 24, PAD_L = 36, PAD_R = 16, PAD_T = 22;
+  // X_BAND: room for the two-line date labels. PAD_R: room for half of the last label ("17 Nov") right of its point.
+  const H = 170, X_BAND = 38, PAD_L = 36, PAD_R = 28, PAD_T = 22;
   const max = Math.max(...points.map((p) => p.totalKgCO2ePerMonth), goal ?? 0);
   const { top, ticks } = niceScale(max);
   const plotW = Math.max(w - PAD_L - PAD_R, 1);
@@ -81,7 +86,7 @@ function TrendChart({ points, goal }: { points: CarbonResult[]; goal: number | n
   const y = (v: number) => PAD_T + (1 - v / top) * (H - PAD_T);
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p.totalKgCO2ePerMonth)}`).join(' ');
   const area = `${line} L${x(points.length - 1)},${y(0)} L${x(0)},${y(0)} Z`;
-  const every = Math.ceil(points.length / 6); // at most ~6 month labels
+  const every = Math.ceil(points.length / 6); // at most ~6 date labels
   const s = points[sel];
 
   return (
@@ -112,9 +117,18 @@ function TrendChart({ points, goal }: { points: CarbonResult[]; goal: number | n
             {points.map((p, i) => (
               <Circle key={p._id} cx={x(i)} cy={y(p.totalKgCO2ePerMonth)} r={i === sel ? 6 : 4} fill={colors.primary} stroke={colors.surface} strokeWidth={2} />
             ))}
-            {points.map((p, i) => (i % every === 0 || i === points.length - 1) && (
-              <SvgText fontFamily={SVG_FONT} key={`x${p._id}`} x={x(i)} y={H + 16} fontSize={11} fontWeight={i === sel ? '700' : '400'} fill={i === sel ? colors.text : colors.textFaint} textAnchor="middle">{monthLabel(p)}</SvgText>
-            ))}
+            {points.map((p, i) => {
+              if (!(i % every === 0 || i === points.length - 1)) return null;
+              const [day, year] = chartDateLines(p);
+              const weight = i === sel ? '700' : '400';
+              const fill = i === sel ? colors.text : colors.textFaint;
+              return (
+                <React.Fragment key={`x${p._id}`}>
+                  <SvgText fontFamily={SVG_FONT} x={x(i)} y={H + 16} fontSize={11} fontWeight={weight} fill={fill} textAnchor="middle">{day}</SvgText>
+                  <SvgText fontFamily={SVG_FONT} x={x(i)} y={H + 30} fontSize={11} fontWeight={weight} fill={fill} textAnchor="middle">{year}</SvgText>
+                </React.Fragment>
+              );
+            })}
           </Svg>
           {/* Hit targets: bigger than the dots, focusable on web, announced on native */}
           {points.map((p, i) => (
@@ -162,20 +176,55 @@ function CategoryBars({ latest }: { latest: CarbonResult }) {
 }
 
 // ── Small multiples: each category's own trend (no shared colours to learn) ──
-function Sparkline({ values, width, height }: { values: number[]; width: number; height: number }) {
+// Every result is a dot, the latest one green. Hover a dot (desktop) or tap it (phone)
+// to see its value and date in a small tooltip above it (KAR-637).
+type SparkPoint = { value: number; when: string };
+const TIP_W = 150;
+function Sparkline({ items, width, height }: { items: SparkPoint[]; width: number; height: number }) {
+  const styles = useStyles();
   const { colors } = useTheme();
-  if (values.length < 2 || width <= 0) return <View style={{ height }} />;
+  const [active, setActive] = useState<number | null>(null);
+  if (items.length < 2 || width <= 0) return <View style={{ height }} />;
+  const values = items.map((it) => it.value);
   const max = Math.max(...values), min = Math.min(...values);
   const span = max - min || 1;
   const x = (i: number) => 4 + (i / (values.length - 1)) * (width - 8);
   const y = (v: number) => 4 + (1 - (v - min) / span) * (height - 8);
   const d = values.map((v, i) => `${i ? 'L' : 'M'}${x(i)},${y(v)}`).join(' ');
   const last = values.length - 1;
+  const tip = active !== null ? items[active] : null;
+  // Centred over the dot, but kept inside the card.
+  const tipLeft = active !== null ? Math.min(Math.max(x(active) - TIP_W / 2, 0), Math.max(width - TIP_W, 0)) : 0;
   return (
-    <Svg width={width} height={height}>
-      <Path d={d} stroke={colors.textFaint} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
-      <Circle cx={x(last)} cy={y(values[last])} r={4} fill={colors.primary} stroke={colors.surface} strokeWidth={2} />
-    </Svg>
+    <View style={{ width, height, zIndex: active !== null ? 10 : 0 }}>
+      <Svg width={width} height={height}>
+        <Path d={d} stroke={colors.textFaint} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+        {values.map((v, i) => (i === last ? null : (
+          <Circle key={i} cx={x(i)} cy={y(v)} r={active === i ? 3.5 : 2.5} fill={colors.textFaint} />
+        )))}
+        <Circle cx={x(last)} cy={y(values[last])} r={active === last ? 5 : 4} fill={colors.primary} stroke={colors.surface} strokeWidth={2} />
+      </Svg>
+      {/* Hit areas, bigger than the dots: hover on desktop, tap on phones, focus with the keyboard */}
+      {items.map((it, i) => (
+        <Pressable
+          key={`hit${i}`}
+          onHoverIn={() => setActive(i)}
+          onHoverOut={() => setActive((a) => (a === i ? null : a))}
+          onPress={() => setActive((a) => (a === i ? null : i))}
+          onFocus={() => setActive(i)}
+          onBlur={() => setActive((a) => (a === i ? null : a))}
+          accessibilityRole="button"
+          accessibilityLabel={`${it.when}: ${formatKg(it.value)} kilograms${i === last ? ', latest' : ''}`}
+          style={{ position: 'absolute', left: x(i) - 12, top: y(values[i]) - 12, width: 24, height: 24, borderRadius: 12 }}
+        />
+      ))}
+      {tip && active !== null && (
+        <View pointerEvents="none" style={[styles.sparkTip, { width: TIP_W, left: tipLeft, bottom: height - y(values[active]) + 10 }]}>
+          <Text style={styles.sparkTipValue}>{formatKg(tip.value)} kg</Text>
+          <Text style={styles.sparkTipDate}>{tip.when}</Text>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -184,7 +233,9 @@ function MultipleCell({ k, points }: { k: CarbonCategoryKey; points: CarbonResul
   const [cellW, setCellW] = useState(0);
   const latest = points[points.length - 1];
   const prev = points[points.length - 2];
-  const series = points.map((p) => catKg(p, k)).filter((v): v is number => typeof v === 'number');
+  const series = points
+    .map((p) => ({ value: catKg(p, k), when: formatAssessed(p) }))
+    .filter((it): it is SparkPoint => typeof it.value === 'number');
   const now = catKg(latest, k) as number;
   const before = catKg(prev, k);
   const pct = typeof before === 'number' ? pctChange(now, before) : null;
@@ -197,7 +248,7 @@ function MultipleCell({ k, points }: { k: CarbonCategoryKey; points: CarbonResul
     >
       <Text style={styles.multiLabel}>{CARBON_CATEGORIES[k].label}</Text>
       <Text style={styles.multiValue}>{formatKg(now)} kg</Text>
-      <Sparkline values={series} width={cellW} height={36} />
+      <Sparkline items={series} width={cellW} height={36} />
       <Delta pct={pct} suffix="" />
     </View>
   );
@@ -221,7 +272,8 @@ export function CarbonInsightsScreen({ navigation }: any) {
   const [summary, setSummary] = useState<CarbonSummary | null>(null);
   const [goalState, setGoalState] = useState<CarbonGoalState | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [range, setRange] = useState<Range>('6m');
+  // Opens on the last 3 months, to focus on recent changes (KAR-652). Not remembered between visits.
+  const [range, setRange] = useState<Range>('3m');
   const [showTable, setShowTable] = useState(false);
 
   const fetchData = async () => {
@@ -279,7 +331,7 @@ export function CarbonInsightsScreen({ navigation }: any) {
             <View style={styles.bigRow}>
               <BarChart3 size={40} color="#86efac" />
               <View>
-                <Text style={styles.bigValue}>{latest ? formatKg(latest.totalKgCO2ePerMonth) : '—'}</Text>
+                {latest ? <Text style={styles.bigValue}>{formatKg(latest.totalKgCO2ePerMonth)}</Text> : <EmptyValue />}
                 <Text style={styles.unitTag}>kg CO₂e / month</Text>
               </View>
             </View>
@@ -302,7 +354,7 @@ export function CarbonInsightsScreen({ navigation }: any) {
           <View style={styles.section}>
             <View style={styles.stateBox}>
               <BarChart3 size={48} color={colors.textFaint} />
-              <Text style={styles.emptyTitle}>No insights yet.</Text>
+              <Text style={styles.emptyTitle}>No insights yet</Text>
               <Text style={styles.emptyHint}>Calculate your footprint to see your charts here.</Text>
               <TouchableOpacity style={[styles.primaryPill, { marginTop: 20, paddingHorizontal: 24 }]} onPress={() => navigation.navigate('CarbonAssessment')} activeOpacity={0.8} accessibilityRole="button">
                 <Text style={styles.primaryPillText}>Calculate my footprint</Text>
@@ -325,8 +377,8 @@ export function CarbonInsightsScreen({ navigation }: any) {
 
             {/* KPI row */}
             <View style={styles.tiles}>
-              <StatTile label="Average" value={`${formatKg(avg)} kg`} sub={`per month · ${points.length.toLocaleString()} ${points.length === 1 ? 'result' : 'results'}`} />
-              <StatTile label="Lowest" value={lowest ? `${formatKg(lowest.totalKgCO2ePerMonth)} kg` : '—'} sub={lowest ? formatAssessed(lowest) : undefined} />
+              <StatTile label="Average" value={points.length ? `${formatKg(avg)} kg` : null} sub={points.length ? `per month · ${points.length.toLocaleString()} ${points.length === 1 ? 'assessment' : 'assessments'}` : 'No assessments in this period'} />
+              <StatTile label="Lowest" value={lowest ? `${formatKg(lowest.totalKgCO2ePerMonth)} kg` : null} sub={lowest ? formatAssessed(lowest) : undefined} />
               <StatTile label="Assessments" value={(summary?.totalAssessments ?? assessments.length).toLocaleString()} sub="in total" />
             </View>
 
@@ -388,15 +440,17 @@ export function CarbonInsightsScreen({ navigation }: any) {
 
             {/* Each area's trend */}
             {points.length >= 2 && (
-              <View style={[styles.section, { marginBottom: 32 }]}>
+              <View style={styles.section}>
                 <Text style={[styles.sectionTitle, { marginBottom: 4 }]}>How each area is changing</Text>
-                <Text style={styles.sectionSub}>Change vs your previous result</Text>
+                <Text style={styles.sectionSub}>Compared with your previous assessment</Text>
                 <CategoryMultiples points={points} />
               </View>
             )}
           </>
         )}
 
+        {/* Same space before the footer on every carbon screen, whatever section comes last (KAR-630). */}
+        <View style={{ height: Platform.OS === 'web' ? 48 : 32 }} />
         {Platform.OS === 'web' && <WebFooter />}
       </ScrollView>
     </View>
@@ -411,11 +465,11 @@ const useStyles = makeStyles((c) => ({
   headerTitle: { fontSize: 26, fontWeight: '900', color: 'white', flexShrink: 1 },
   iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
   heroCard: { borderRadius: 24, padding: 20, backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', maxWidth: 800, width: '100%', alignSelf: 'center' },
-  cardLabel: { color: 'rgba(255,255,255,0.6)', fontSize: 13, fontWeight: '700', letterSpacing: 0.3, marginBottom: 14 },
+  cardLabel: { color: 'rgba(255,255,255,0.9)', fontSize: 13, fontWeight: '700', letterSpacing: 0.3, marginBottom: 14 },
   bigRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   bigValue: { fontSize: 44, fontWeight: '900', color: 'white', letterSpacing: -1 },
-  unitTag: { color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: '600', letterSpacing: 0.3, marginTop: -2 },
-  heroSub: { color: 'rgba(255,255,255,0.75)', fontSize: 12.5, fontWeight: '700', marginTop: 14 },
+  unitTag: { color: 'rgba(255,255,255,0.9)', fontSize: 12, fontWeight: '600', letterSpacing: 0.3, marginTop: -2 },
+  heroSub: { color: 'rgba(255,255,255,0.9)', fontSize: 12.5, fontWeight: '700', marginTop: 14 },
 
   filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginTop: 20, maxWidth: 800, width: '100%', alignSelf: 'center', flexWrap: 'wrap' },
   filterPill: { paddingVertical: 9, paddingHorizontal: 14, borderRadius: 100, borderWidth: 1.5, borderColor: c.border, backgroundColor: c.surface, minHeight: 40, justifyContent: 'center' },
@@ -427,7 +481,7 @@ const useStyles = makeStyles((c) => ({
   tile: { flex: 1, padding: 12, backgroundColor: c.surface, borderRadius: 16, borderWidth: 1, borderColor: c.border, elevation: 2, shadowColor: c.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8 },
   tileLabel: { fontSize: 11, fontWeight: '700', color: c.textMuted },
   tileValue: { fontSize: 18, fontWeight: '900', color: c.text, marginTop: 4, letterSpacing: -0.3 },
-  tileSub: { fontSize: 10.5, fontWeight: '600', color: c.textFaint, marginTop: 2 },
+  tileSub: { fontSize: 10.5, fontWeight: '600', color: c.textMuted, marginTop: 2 },
 
   section: { paddingHorizontal: 16, marginTop: 28, maxWidth: 800, width: '100%', alignSelf: 'center' },
   sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
@@ -452,11 +506,14 @@ const useStyles = makeStyles((c) => ({
 
   multiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   multiCell: { flexGrow: 1, flexBasis: '46%', padding: 14, backgroundColor: c.surface, borderRadius: 16, borderWidth: 1, borderColor: c.border, gap: 4 },
+  sparkTip: { position: 'absolute', alignItems: 'center', backgroundColor: c.text, borderRadius: 8, paddingVertical: 5, paddingHorizontal: 8 },
+  sparkTipValue: { color: c.bg, fontSize: 12, fontWeight: '800' },
+  sparkTipDate: { color: c.bg, fontSize: 10.5, fontWeight: '600', opacity: 0.85 },
   multiLabel: { fontSize: 12, fontWeight: '700', color: c.textMuted },
   multiValue: { fontSize: 17, fontWeight: '900', color: c.text },
   deltaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
   deltaText: { fontSize: 12, fontWeight: '800' },
-  deltaMuted: { fontSize: 11.5, fontWeight: '600', color: c.textFaint },
+  deltaMuted: { fontSize: 11.5, fontWeight: '600', color: c.textMuted },
 
   tr: { flexDirection: 'row', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.border },
   trHead: { paddingTop: 0 },
@@ -465,8 +522,8 @@ const useStyles = makeStyles((c) => ({
   num: { flex: 1, textAlign: 'right', fontVariant: ['tabular-nums'] },
 
   stateBox: { alignItems: 'center', paddingVertical: 40 },
-  emptyTitle: { color: c.textFaint, marginTop: 12, fontWeight: '600' },
-  emptyHint: { color: c.textFaint, fontSize: 12, marginTop: 4, textAlign: 'center' },
+  emptyTitle: { color: c.textMuted, marginTop: 12, fontWeight: '600' },
+  emptyHint: { color: c.textMuted, fontSize: 12, marginTop: 4, textAlign: 'center' },
   primaryPill: { backgroundColor: '#16a34a', borderRadius: 100, paddingVertical: 13, alignItems: 'center' },
   primaryPillText: { color: 'white', fontWeight: '800', fontSize: 14 },
 }));

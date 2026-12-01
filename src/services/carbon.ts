@@ -47,6 +47,33 @@ export interface CarbonQuestion {
   questionText: string;
 }
 
+// One field of a question as served by GET /questions (backend: carbon.questions.js).
+export interface ServerQuestionField {
+  key: string;
+  type: 'number' | 'choice' | 'boolean';
+  label?: string;
+  ask?: string;
+  // Optional wording per profile employment (e.g. student, employed). Any "{city}"
+  // in a question is replaced with " in <city>" when the profile has one.
+  askByEmployment?: Record<string, string>;
+  hint?: string;
+  unit?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: { value: string | boolean; label: string }[];
+  quickOptions?: { value: number; label: string }[];
+  // Optional typing limits for this question's text box (KAR-625); the app has defaults.
+  minChars?: number;
+  maxChars?: number;
+}
+
+export interface ServerQuestion {
+  category: CarbonCategoryKey;
+  questionText: string;
+  fields: ServerQuestionField[];
+}
+
 export interface CarbonSession {
   sessionId: string;
   status: 'in_progress' | string;
@@ -100,7 +127,7 @@ export interface CarbonGoalProgress {
 export type CarbonGoalState = { goal: CarbonGoal; progress: CarbonGoalProgress };
 
 export type AnswerResponse =
-  | { completed: false; nextQuestion: CarbonQuestion }
+  | { completed: false; nextQuestion: CarbonQuestion; changed?: boolean }
   | { completed: true; result: CarbonResult };
 
 const notReady = () => { throw new CarbonApiNotReadyError(); };
@@ -113,6 +140,19 @@ const answeredBefore = (next?: CarbonCategoryKey | null) =>
   next ? CARBON_CATEGORY_ORDER.slice(0, Math.max(CARBON_CATEGORY_ORDER.indexOf(next), 0)) : [...CARBON_CATEGORY_ORDER];
 
 export const carbonService = {
+  // The question list (wording, tap options, typed-number limits) from the backend's
+  // single source of truth. Public route. null on any failure: the chat then uses the
+  // copy bundled in the app (utils/carbonQuestions.ts).
+  getQuestions: async (): Promise<ServerQuestion[] | null> => {
+    if (!CARBON_API_READY) return null;
+    try {
+      const data = unwrap(await api.get(`${BASE}/questions`));
+      return Array.isArray(data?.questions) ? data.questions : null;
+    } catch {
+      return null;
+    }
+  },
+
   // Starts a new interview, or resumes the one in progress.
   startSession: async (): Promise<CarbonSession> => {
     if (!CARBON_API_READY) return notReady();
@@ -136,7 +176,7 @@ export const carbonService = {
   submitAnswer: async <K extends CarbonCategoryKey>(category: K, answer: CarbonAnswers[K]): Promise<AnswerResponse> => {
     if (!CARBON_API_READY) return notReady();
     const data = unwrap(await api.post(`${BASE}/session/answer`, { category, answer }));
-    return data.completed ? { completed: true, result: data.result } : { completed: false, nextQuestion: data.nextQuestion };
+    return data.completed ? { completed: true, result: data.result } : { completed: false, nextQuestion: data.nextQuestion, changed: !!data.changed };
   },
 
   // Throws away the interview in progress (used by "Start over").
@@ -203,5 +243,13 @@ export const carbonService = {
   setGoal: async (reductionPercent: number): Promise<CarbonGoalState> => {
     if (!CARBON_API_READY) return notReady();
     return unwrap(await api.post(`${BASE}/goal`, { reductionPercent }));
+  },
+
+  // Emails the latest result to the account's own address ("Email me my report").
+  // The backend queues the email and returns a hidden-style address, e.g. "an***@gmail.com".
+  // 404 = no completed assessment, 400 = no email on the account, 429 = 3 per hour limit.
+  emailReport: async (): Promise<{ sentTo?: string }> => {
+    if (!CARBON_API_READY) return notReady();
+    return unwrap(await api.post(`${BASE}/result/email`)) ?? {};
   },
 };
