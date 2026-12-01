@@ -38,24 +38,31 @@ export function captureReferralLink(url: string | null): string | null {
   return code;
 }
 
-// Authenticated routes worth returning to after login. Path is matched
-// case-insensitively against the link's pathname.
-const PROTECTED = [
-  '/ordertracking',
-  '/bookingdetails',
-  '/wallet',
-  '/orders',
-  '/store',
-  '/profile',
-  '/redeem',
-  '/redeemhistory',
-  '/quiz',
-  '/referral',
-  '/schedulepickup',
-  '/knowledgehub',
-  '/donation',
-  '/transfer',
-];
+// Authenticated routes worth returning to after login, keyed by lower-case path.
+// The path is matched case-insensitively against window.location.pathname; the
+// value is the exact route name to open (route names are case-sensitive, so
+// /carbonfootprint must still open CarbonFootprint).
+const PROTECTED_ROUTES: Record<string, string> = {
+  '/ordertracking': 'OrderTracking',
+  '/bookingdetails': 'BookingDetails',
+  '/wallet': 'Wallet',
+  '/orders': 'Orders',
+  '/profile': 'Profile',
+  '/redeem': 'Redeem',
+  '/redeemhistory': 'RedeemHistory',
+  '/quiz': 'Quiz',
+  '/referral': 'Referral',
+  '/schedulepickup': 'SchedulePickup',
+  '/store': 'Store',
+  '/knowledgehub': 'KnowledgeHub',
+  '/donation': 'Donation',
+  '/transfer': 'Transfer',
+  '/carbonfootprint': 'CarbonFootprint',
+  '/carbonassessment': 'CarbonAssessment',
+  '/carbonjourney': 'CarbonJourney',
+  '/carboninsights': 'CarbonInsights',
+};
+const PROTECTED = Object.keys(PROTECTED_ROUTES);
 
 // Screens inside the tab navigator, which a navigate from the root stack must name
 // through 'App'.
@@ -93,6 +100,12 @@ export function capturePendingAppLink(url: string | null): boolean {
   if (!m) return false;
   rememberIfProtected(m[1], m[2] || '');
   return !!pendingUrl;
+}
+
+// Remember a protected screen to open after login — used by logged-out teasers
+// (e.g. the landing page's carbon footprint card) that send the visitor to Login.
+export function setPendingDeepLink(path: string): void {
+  pendingUrl = path;
 }
 
 export function hasPendingReferral(): boolean {
@@ -140,8 +153,9 @@ export function consumePendingDeepLink(navigation: any): boolean {
   pendingUrl = null;
   try {
     const qIdx = url.indexOf('?');
-    const routeName = (qIdx >= 0 ? url.slice(0, qIdx) : url).replace(/^\/+|\/+$/g, '');
-    if (!routeName) return false;
+    const path = (qIdx >= 0 ? url.slice(0, qIdx) : url).replace(/^\/+|\/+$/g, '');
+    if (!path) return false;
+    const routeName = PROTECTED_ROUTES['/' + path.toLowerCase()] ?? path;
     const params: Record<string, string> = {};
     const query = qIdx >= 0 ? url.slice(qIdx + 1) : '';
     if (query) {

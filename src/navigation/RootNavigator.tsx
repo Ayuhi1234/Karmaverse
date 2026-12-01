@@ -97,6 +97,10 @@ const EVENTHUB_LINKS = {
 
 const ManageAccountScreen = lazyScreen(() => import('../screens/ManageAccountScreen'), (m) => m.ManageAccountScreen);
 const NotificationSettingsScreen = lazyScreen(() => import('../screens/NotificationSettingsScreen'), (m) => m.NotificationSettingsScreen);
+const CarbonFootprintScreen = lazyScreen(() => import('../screens/CarbonFootprintScreen'), (m) => m.CarbonFootprintScreen);
+const CarbonAssessmentScreen = lazyScreen(() => import('../screens/CarbonAssessmentScreen'), (m) => m.CarbonAssessmentScreen);
+const CarbonJourneyScreen = lazyScreen(() => import('../screens/CarbonJourneyScreen'), (m) => m.CarbonJourneyScreen);
+const CarbonInsightsScreen = lazyScreen(() => import('../screens/CarbonInsightsScreen'), (m) => m.CarbonInsightsScreen);
 
 export function RootNavigator() {
   const [isLoggedIn, setIsLoggedIn] = useState<boolean | null>(null);
@@ -216,6 +220,10 @@ export function RootNavigator() {
             Unsubscribe: 'unsubscribe',
             EmailPreferences: 'preferences',
             ...EVENTHUB_LINKS,
+            CarbonFootprint: 'CarbonFootprint',
+            CarbonAssessment: 'CarbonAssessment',
+            CarbonJourney: 'CarbonJourney',
+            CarbonInsights: 'CarbonInsights',
             NotFound: '*',
           }
         : {
@@ -305,6 +313,10 @@ export function RootNavigator() {
         <Stack.Screen name="MyEvents" component={MyEventsScreen} />
         <Stack.Screen name="AdminEvents" component={AdminEventsScreen} />
         <Stack.Screen name="CertificateVerify" component={CertificateVerifyScreen} />
+        <Stack.Screen name="CarbonFootprint" component={CarbonFootprintScreen} />
+        <Stack.Screen name="CarbonAssessment" component={CarbonAssessmentScreen} />
+        <Stack.Screen name="CarbonJourney" component={CarbonJourneyScreen} />
+        <Stack.Screen name="CarbonInsights" component={CarbonInsightsScreen} />
         <Stack.Screen name="NotFound" component={NotFoundScreen} />
       </Stack.Navigator>
     </NavigationContainer>

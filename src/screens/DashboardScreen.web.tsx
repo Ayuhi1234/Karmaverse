@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Modal, Animated, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Truck, Gamepad2, Coins, ChevronRight, Package, Users, Gift, BookOpen, Star, Flame, ArrowRight, Zap, Sparkles, Trophy, Calendar, X, CheckCircle2, BadgeCheck, ShieldCheck } from 'lucide-react-native';
+import { Truck, Gamepad2, Coins, ChevronRight, Package, Users, Gift, BookOpen, Star, Flame, ArrowRight, Zap, Sparkles, Trophy, Calendar, X, CheckCircle2, BadgeCheck, ShieldCheck, Leaf } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getToken } from '../utils/tokenStore';
 import { KarmaCoin } from '../components/shared/KarmaCoin';
@@ -14,6 +14,8 @@ import { bookingService } from '../services/booking';
 import { streakService } from '../services/streak';
 import { getLocalDateStr } from '../utils/quizDate';
 import { REDEEM_INFO_MESSAGE, showRedeemInfoOnce } from '../utils/redeemInfo';
+import { CarbonImpactCard } from '../components/carbon/CarbonImpactCard';
+import { CARBON_API_READY } from '../services/carbon';
 import { getStableUserSuffix } from '../utils/userId';
 import { loadQuizDays, QuizDays } from '../utils/quizHistory';
 import { isLaunchDay } from '../utils/launchDay';
@@ -43,6 +45,14 @@ const FEATURE_DETAILS = [
     gradient: ['#881337', '#e11d48'] as [string, string],
     accent: '#fb7185',
     ctaLabel: 'Invite friends', navTarget: 'Referral',
+  },
+  {
+    id: 'carbon', title: 'Carbon footprint', emoji: '🌱', icon: Leaf, route: 'CarbonFootprint',
+    desc: 'Answer a few quick questions to see your carbon footprint, where it comes from, and simple ways to cut it.',
+    steps: ['Tap your answers', 'See your footprint', 'Get tips to cut it', 'Track it month by month'],
+    benefit: 'Know and cut your CO₂',
+    gradient: ['#365314', '#4d7c0f'] as [string, string],
+    accent: '#bef264',
   },
   {
     id: 'knowledge', title: 'Knowledge hub', emoji: '📚', icon: BookOpen,
@@ -430,6 +440,19 @@ export function DashboardScreen({ navigation, route }: any) {
       </View>
 
 
+      {/* ════════ IMPACT — carbon footprint entry (reuses the order card styles). Hidden until the carbon API is live. ════════ */}
+      {CARBON_API_READY && (
+        <View style={[z.container, { marginTop: 28, paddingHorizontal: pad }]}>
+          <View style={z.sectionHead}>
+            <View>
+              <Text style={z.sectionLabel}>IMPACT</Text>
+              <Text style={z.sectionTitle}>Your impact</Text>
+            </View>
+          </View>
+          <CarbonImpactCard onPress={() => nav('CarbonFootprint')} />
+        </View>
+      )}
+
       {/* ════════ DISCOVER FEATURES ════════ */}
       <View style={[z.container, { marginTop: 28, paddingHorizontal: pad }]}>
         <View style={z.sectionHead}>
@@ -440,7 +463,7 @@ export function DashboardScreen({ navigation, route }: any) {
         </View>
 
         <View style={[z.discoverRow, isMobile && { gap: 10 }]}>
-          {FEATURE_DETAILS.map((f, i) => {
+          {FEATURE_DETAILS.filter((f) => f.id !== 'carbon' || CARBON_API_READY).map((f, i) => {
             const Icon = f.icon || Package;
             const cardW = isMobile ? Math.floor((width - 2 * pad - 10) / 2) : undefined;
             return (
@@ -546,6 +569,7 @@ export function DashboardScreen({ navigation, route }: any) {
 
       <View style={{ height: 60 }} />
       <WebFooter />
+
 
       {/* ════════ FEATURE DETAIL MODAL ════════ */}
       {selectedFeature && (
