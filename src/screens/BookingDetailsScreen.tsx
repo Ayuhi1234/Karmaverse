@@ -55,15 +55,17 @@ export function BookingDetailsScreen({ navigation, route }: any) {
   const items: { name: string; qty: number }[] = (Array.isArray(itemSrc?.categories) ? itemSrc.categories : [])
     .map((c: any) => ({ name: String(c?.subCategory || c?.category || '').trim(), qty: Math.max(1, Number(c?.quantity) || 1) }))
     .filter((i: { name: string }) => i.name);
-  const wasteType = items.length ? items[0].name : FALLBACK.wasteType;
+  // Demo values only when there is no booking at all; a real booking shows its own data.
+  const demo = !bookingId;
+  const wasteType = items.length ? items[0].name : (demo ? FALLBACK.wasteType : '—');
 
-  const addressText = typeof passed?.address === 'object'
-    ? (passed.address?.fullAddress || FALLBACK.address)
-    : (passed?.address || FALLBACK.address);
+  const addressText = typeof itemSrc?.address === 'object'
+    ? (itemSrc.address?.fullAddress || (demo ? FALLBACK.address : '—'))
+    : (itemSrc?.address || (demo ? FALLBACK.address : '—'));
 
   const booking = {
     id: shortId,
-    status: passed?.status || FALLBACK.status,
+    status: itemSrc?.status || (demo ? FALLBACK.status : ''),
     address: addressText,
     wasteType,
     estCoins: bookingCoins(fullBooking) ?? bookingCoins(passed),
