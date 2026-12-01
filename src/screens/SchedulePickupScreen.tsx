@@ -8,7 +8,7 @@ import { getStableUserSuffix } from '../utils/userId';
 import { AddressSearch, AddressDetails } from '../components/shared/AddressSearch';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { ChevronLeft, MapPin, CheckCircle2, PackageOpen, Plus, FileText, Magnet, Droplets, Wine, Smartphone } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, MapPin, CheckCircle2, PackageOpen, Plus, FileText, Magnet, Droplets, Wine, Smartphone } from 'lucide-react-native';
 import { KarmaCoin } from '../components/shared/KarmaCoin';
 import { PhoneVerificationModal } from '../components/shared/PhoneVerificationModal';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -295,6 +295,16 @@ export function SchedulePickupScreen({ navigation, route }: any) {
   const styles = useStyles();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets(); // bottom inset so the cart bar / Confirm button clear the Android gesture pill
+
+  // Web: arrows on the category row show there is more to scroll, and scroll it.
+  const catScrollRef = useRef<ScrollView>(null);
+  const [catScroll, setCatScroll] = useState({ x: 0, view: 0, content: 0 });
+  const showCatLeft = Platform.OS === 'web' && catScroll.x > 4;
+  const showCatRight = Platform.OS === 'web' && catScroll.view > 0 && catScroll.x + catScroll.view < catScroll.content - 4;
+  const scrollCats = (dir: 1 | -1) => {
+    const x = Math.max(0, Math.min(catScroll.content - catScroll.view, catScroll.x + dir * catScroll.view * 0.6));
+    catScrollRef.current?.scrollTo({ x, animated: true });
+  };
   // Edit mode (KAR-533): opened with an existing booking. Only the items and the
   // special instructions can change; date, slot and address are shown read-only.
   // The booking waits in bookingCache; only its id is a route param, so the web URL
@@ -701,7 +711,16 @@ export function SchedulePickupScreen({ navigation, route }: any) {
   const renderCatalogStep = () => (
     <View style={styles.stepContainer}>
       <View style={styles.filterSection}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterList}>
+        <ScrollView
+          ref={catScrollRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterList}
+          scrollEventThrottle={32}
+          onScroll={(e) => { const x = e.nativeEvent.contentOffset.x; setCatScroll((c) => ({ ...c, x })); }}
+          onLayout={(e) => { const view = e.nativeEvent.layout.width; setCatScroll((c) => ({ ...c, view })); }}
+          onContentSizeChange={(content) => setCatScroll((c) => ({ ...c, content }))}
+        >
           {CATEGORIES.map(cat => {
             const isActive = activeCategory === cat.id;
             const Icon = cat.icon;
@@ -721,6 +740,16 @@ export function SchedulePickupScreen({ navigation, route }: any) {
             );
           })}
         </ScrollView>
+        {showCatLeft && (
+          <TouchableOpacity style={[styles.catArrow, { left: 6 }]} onPress={() => scrollCats(-1)} accessibilityRole="button" accessibilityLabel="Previous categories">
+            <ChevronLeft size={18} color={colors.text} />
+          </TouchableOpacity>
+        )}
+        {showCatRight && (
+          <TouchableOpacity style={[styles.catArrow, { right: 6 }]} onPress={() => scrollCats(1)} accessibilityRole="button" accessibilityLabel="More categories">
+            <ChevronRight size={18} color={colors.text} />
+          </TouchableOpacity>
+        )}
       </View>
 
       <ScrollView contentContainerStyle={[styles.gridContent, cartCalculations.totalItems > 0 && { paddingBottom: insets.bottom + 170 }]}>
@@ -1047,7 +1076,8 @@ const useStyles = makeStyles((c) => ({
   headerSub: { fontSize: 12, color: '#86efac', fontWeight: '700', textAlign: 'center', marginTop: 2, letterSpacing: 1 },
 
   stepContainer: { flex: 1 },
-  filterSection: { paddingTop: 20, paddingBottom: 10, maxWidth: 900, width: '100%', alignSelf: 'center' },
+  filterSection: { paddingTop: 20, paddingBottom: 10, maxWidth: 900, width: '100%', alignSelf: 'center', position: 'relative' },
+  catArrow: { position: 'absolute', top: 20, width: 34, height: 34, marginTop: 3, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, boxShadow: '0 2px 8px rgba(0,0,0,0.15)', zIndex: 2 },
   filterList: { paddingHorizontal: 20, gap: 10 },
   filterChip: { flexDirection: 'row', alignItems: 'center', backgroundColor: c.surface, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 100, borderWidth: 1, borderColor: c.border },
   filterText: { fontSize: 13, color: c.textMuted, fontWeight: '600' },

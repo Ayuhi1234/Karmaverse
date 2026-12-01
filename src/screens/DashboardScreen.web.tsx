@@ -261,7 +261,7 @@ export function DashboardScreen({ navigation, route }: any) {
             {/* Left: Greeting + Balance */}
             <View style={z.heroLeft}>
               <Text style={z.heroGreet}>{diwali ? <DiwaliShimmerText text="Happy Diwali" /> : kids ? <KidsShimmerText text="Happy Children's Day" /> : getGreeting()},</Text>
-              <Text style={[z.heroName, isMobile && { fontSize: 20 }]}>{userName || '...'}</Text>
+              <Text style={[z.heroName, isMobile && { fontSize: 20 }]}>{userName ? `${userName} 👋` : '...'}</Text>
               <View style={[z.heroBalance, diwali && { gap: 28 }]}>
                 <View style={z.heroCoinGlow}>
                   {diwali && <DiwaliCoinRangoli size={isMobile ? 84 : 100} />}
@@ -408,9 +408,12 @@ export function DashboardScreen({ navigation, route }: any) {
                 <View style={[z.actionCardIconBg, { backgroundColor: 'rgba(168,85,247,0.2)' }]}>
                   <Gamepad2 size={28} color="#c084fc" />
                 </View>
-                <View style={z.streakChip}>
-                  <Flame size={12} color="#f97316" />
-                  <Text style={z.streakChipText}>{quizStreak} streak</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={z.streakChip}>
+                    <Flame size={12} color="#f97316" />
+                    <Text style={z.streakChipText}>{quizStreak} streak</Text>
+                  </View>
+                  <ArrowRight size={20} color="rgba(255,255,255,0.4)" />
                 </View>
               </View>
               <Text style={z.actionCardTitle}>Daily eco-quiz</Text>
@@ -536,30 +539,32 @@ export function DashboardScreen({ navigation, route }: any) {
         ) : (
           <View style={z.ordersTable}>
             <View style={z.ordersHead}>
-              <Text style={[z.ordersHeadText, { flex: 2 }]}>Item</Text>
-              <Text style={[z.ordersHeadText, { flex: 1.5 }]}>Order ID</Text>
-              <Text style={[z.ordersHeadText, { flex: 1.5 }]}>Date</Text>
-              <Text style={[z.ordersHeadText, { flex: 1 }]}>Status</Text>
-              <Text style={[z.ordersHeadText, { flex: 1, textAlign: 'right' }]}>Coins</Text>
-              <View style={{ width: 24 }} />
+              <Text style={[z.ordersHeadText, z.ordersCol, { flex: 2 }]}>Item</Text>
+              <Text style={[z.ordersHeadText, z.ordersCol, { flex: 1.5 }]}>Order ID</Text>
+              <Text style={[z.ordersHeadText, z.ordersCol, { flex: 1.5 }]}>Date</Text>
+              <Text style={[z.ordersHeadText, z.ordersCol, { flex: 1 }]}>Status</Text>
+              <Text style={[z.ordersHeadText, z.ordersCol, { flex: 1, textAlign: 'right' }]}>Coins</Text>
+              <View style={z.ordersChevron} />
             </View>
             {recentOrders.map((order, i) => {
               const sc = STATUS_CLR[order.status] || STATUS_CLR.Scheduled;
               return (
                 <TouchableOpacity key={i} style={[z.ordersRow, i % 2 === 0 && { backgroundColor: colors.surfaceAlt }]} onPress={() => nav('BookingDetails', { booking: order.raw })} activeOpacity={0.7}>
-                  <View style={[z.ordersCell, { flex: 2, flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                  <View style={[z.ordersCell, z.ordersCol, { flex: 2, flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
                     <View style={z.orderDot}><Package size={14} color="#15803d" /></View>
-                    <Text style={z.orderItemText}>{order.type}</Text>
+                    <Text style={[z.orderItemText, { flex: 1 }]} numberOfLines={1}>{order.type}</Text>
                   </View>
-                  <Text style={[z.ordersCellText, { flex: 1.5 }]}>{order.id}</Text>
-                  <Text style={[z.ordersCellText, { flex: 1.5 }]}>{order.date}</Text>
-                  <View style={{ flex: 1 }}>
+                  <Text style={[z.ordersCellText, z.ordersCol, { flex: 1.5 }]} numberOfLines={1}>{order.id}</Text>
+                  <Text style={[z.ordersCellText, z.ordersCol, { flex: 1.5 }]} numberOfLines={1}>{order.date}</Text>
+                  <View style={[z.ordersCol, { flex: 1 }]}>
                     <View style={[z.statusPill, { backgroundColor: sc.bg }]}>
                       <Text style={[z.statusPillText, { color: sc.text }]}>{order.status}</Text>
                     </View>
                   </View>
-                  <Text style={[z.orderCoinsText, { flex: 1, textAlign: 'right' }]}>{formatBookingCoins(order.credits)}</Text>
-                  <ChevronRight size={14} color={colors.borderStrong} />
+                  <Text style={[z.orderCoinsText, z.ordersCol, { flex: 1, textAlign: 'right' }]} numberOfLines={1}>{formatBookingCoins(order.credits)}</Text>
+                  <View style={z.ordersChevron}>
+                    <ChevronRight size={14} color={colors.borderStrong} />
+                  </View>
                 </TouchableOpacity>
               );
             })}
@@ -696,6 +701,9 @@ const useStyles = makeStyles((c) => ({
   ordersHeadText: { fontSize: 11, fontWeight: '800', color: c.textFaint, textTransform: 'uppercase', letterSpacing: 0.5 },
   ordersRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: c.border },
   ordersCell: {},
+  // Same flex basis and right gap in the header and every row, so columns line up.
+  ordersCol: { minWidth: 0, flexBasis: 0, paddingRight: 12 },
+  ordersChevron: { width: 24, alignItems: 'flex-end' },
   ordersCellText: { fontSize: 13, fontWeight: '600', color: c.textMuted },
   orderDot: { width: 32, height: 32, borderRadius: 10, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' },
   orderItemText: { fontSize: 14, fontWeight: '700', color: c.text },
