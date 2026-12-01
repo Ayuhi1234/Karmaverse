@@ -96,8 +96,8 @@ export const FIELDS: Field[] = [
   },
   // ── Water ──
   {
-    key: 'litersPerDay', category: 'water', ask: () => 'How much water do you use in a day?',
-    hint: 'A bucket bath is about 20 litres; a 10-minute shower about 90.',
+    key: 'litersPerDay', category: 'water', ask: () => 'How much water do you use yourself in a day?',
+    hint: 'Just your own use, not the whole household. A bucket bath is about 20 litres; a 10-minute shower about 90.',
     number: { min: 0, max: 5000, unit: 'litres' },
     options: [
       { label: 'Careful (~80 L)', value: 80 }, { label: 'Average (~135 L)', value: 135 },
