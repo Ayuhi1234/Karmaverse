@@ -48,7 +48,8 @@
         "autoIncrement": true
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.karmaverse.earth"
+        "EXPO_PUBLIC_API_URL": "https://api.karmaverse.earth",
+        "EXPO_PUBLIC_CARBON_API": "true"
       }
     }
   },
