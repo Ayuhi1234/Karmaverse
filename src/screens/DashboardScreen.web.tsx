@@ -167,7 +167,7 @@ export function DashboardScreen({ navigation, route }: any) {
         }
       if (prof.name) { const first = prof.name.trim().split(/\s+/)[0]; setUserName(first.charAt(0).toUpperCase() + first.slice(1).toLowerCase()); }
       setBalance(prof.karmaCoins || prof.coins || 0);
-      loadPickupStreak(Array.isArray(orders) ? orders : []).then(({ streak: s, activeToday }) => {
+      loadPickupStreak().then(({ streak: s, activeToday }) => {
         setStreak(s);
         setPickupToday(activeToday);
       }).catch(() => {});

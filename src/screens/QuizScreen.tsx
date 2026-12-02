@@ -88,6 +88,12 @@ interface Question {
   options: string[];
 }
 
+// Backends have used different id field names — check all before falling back to
+// the index, otherwise the server can't match the question and scores it as wrong.
+function questionIdOf(q: any, index: number): string {
+  return q?.questionId || q?.id || q?._id || q?.qId || `q${index}`;
+}
+
 interface AnswerResult {
   correct: boolean;
   coinsEarned: number;
@@ -137,6 +143,8 @@ export function QuizScreen({ navigation }: any) {
   const questionsAttemptedRef = useRef(0);
   // currentStreak from the server's reply to the last answer; it already includes today.
   const serverStreakRef = useRef<number | null>(null);
+  // Bumped on every move to the next question, so a late reply can't mark the wrong one.
+  const questionSeqRef = useRef(0);
   // Guards against double-submission from a fast double-tap: React state updates
   // (selectedAnswer/isSubmitting) aren't synchronous, so a second tap can fire before
   // the first render reflects them. A ref updates immediately, closing that window.
@@ -280,9 +288,25 @@ export function QuizScreen({ navigation }: any) {
     );
   };
 
+  // A timed-out question must still be submitted: an unsubmitted question leaves the
+  // quiz incomplete and breaks the streak. It scores as wrong; older backends reject
+  // it, which is ignored.
   const handleTimeout = () => {
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+    questionsAttemptedRef.current += 1;
     setSelectedAnswer('__timeout__');
     setAnswerResult(null);
+    const seq = questionSeqRef.current;
+    const isLast = currentQ === questions.length - 1;
+    quizService.submitTimeout(questionIdOf(questions[currentQ], currentQ))
+      .then((r: any) => {
+        if (isLast && typeof r?.currentStreak === 'number') serverStreakRef.current = r.currentStreak;
+        if (r?.correctAnswer && seq === questionSeqRef.current) {
+          setAnswerResult({ correct: false, coinsEarned: 0, bonusCoins: 0, perfectScore: false, correctAnswer: r.correctAnswer });
+        }
+      })
+      .catch(() => {});
     setTimeout(advanceQuestion, 1500);
   };
 
@@ -295,11 +319,7 @@ export function QuizScreen({ navigation }: any) {
     timerAnimRef.current?.stop();
 
     try {
-      const q = questions[currentQ] as any;
-      // Backends have used different id field names — check all before falling
-      // back to the index, otherwise the server can't match the question and
-      // scores every answer as wrong.
-      const qId = q.questionId || q.id || q._id || q.qId || `q${currentQ}`;
+      const qId = questionIdOf(questions[currentQ], currentQ);
       const result: AnswerResult = await quizService.submit(qId, option);
       const replyStreak = (result as any).currentStreak;
       if (currentQ === questions.length - 1 && typeof replyStreak === 'number') serverStreakRef.current = replyStreak;
@@ -353,6 +373,7 @@ export function QuizScreen({ navigation }: any) {
   };
 
   const advanceQuestion = () => {
+    questionSeqRef.current += 1;
     setShowCoinToast(false);
     isSubmittingRef.current = false;
     if (currentQ < questions.length - 1) {
