@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Modal, Animated, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Truck, Gamepad2, Coins, ChevronRight, Package, Users, Gift, BookOpen, Star, Flame, ArrowRight, Zap, Sparkles, Trophy, Calendar, X, CheckCircle2, BadgeCheck, ShieldCheck, Leaf } from 'lucide-react-native';
+import { Truck, Gamepad2, Coins, ChevronRight, Package, Users, Gift, BookOpen, Star, Flame, ArrowRight, Zap, Sparkles, Trophy, Calendar, X, CheckCircle2, BadgeCheck, ShieldCheck, Leaf, Snowflake } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getToken } from '../utils/tokenStore';
 import { KarmaCoin } from '../components/shared/KarmaCoin';
@@ -11,7 +11,8 @@ import { StreakModal } from '../components/shared/StreakModal';
 import { QuizCalendarModal } from '../components/shared/QuizCalendarModal';
 import { profileService } from '../services/profile';
 import { bookingService } from '../services/booking';
-import { streakService } from '../services/streak';
+import { streakService, StreakStatus } from '../services/streak';
+import { loadPickupStreak } from '../utils/pickupStreak';
 import { getLocalDateStr } from '../utils/quizDate';
 import { REDEEM_INFO_MESSAGE, showRedeemInfoOnce } from '../utils/redeemInfo';
 import { CarbonImpactCard } from '../components/carbon/CarbonImpactCard';
@@ -123,6 +124,9 @@ export function DashboardScreen({ navigation, route }: any) {
   const [userName, setUserName] = useState('');
   const [balance, setBalance] = useState(0);
   const [streak, setStreak] = useState(0);
+  const [pickupToday, setPickupToday] = useState(false);
+  const [rewardStreak, setRewardStreak] = useState<StreakStatus | null>(null);
+  const [quizUnfinished, setQuizUnfinished] = useState<string[]>([]);
   const [quizStreak, setQuizStreak] = useState(0);
   const [showStreak, setShowStreak] = useState(false);
   const [showQuizCal, setShowQuizCal] = useState(false);
@@ -163,6 +167,10 @@ export function DashboardScreen({ navigation, route }: any) {
         }
       if (prof.name) { const first = prof.name.trim().split(/\s+/)[0]; setUserName(first.charAt(0).toUpperCase() + first.slice(1).toLowerCase()); }
       setBalance(prof.karmaCoins || prof.coins || 0);
+      loadPickupStreak(Array.isArray(orders) ? orders : []).then(({ streak: s, activeToday }) => {
+        setStreak(s);
+        setPickupToday(activeToday);
+      }).catch(() => {});
       if (Array.isArray(orders)) {
         setPickupDays(orders.filter((o: any) => o.status !== 'CANCELLED' && o.createdAt).map((o: any) => getLocalDateStr(new Date(o.createdAt))));
         setTotalPickups(orders.filter((o: any) => o.status === 'COMPLETED').length);
@@ -181,16 +189,27 @@ export function DashboardScreen({ navigation, route }: any) {
       const token = await getToken();
       const sfx = getStableUserSuffix(token);
       setUserSuffix(sfx);
-      const showQuiz = ({ days, streak }: QuizDays) => { setQuizDays(days); setQuizStreak(streak); };
+      const showQuiz = ({ days, unfinished, streak }: QuizDays) => { setQuizDays(days); setQuizUnfinished(unfinished); setQuizStreak(streak); };
       showQuiz(await loadQuizDays(sfx, false));
       loadQuizDays(sfx).then(showQuiz).catch(() => {});
 
-      // Pickup streak: only the backend's /streak/status, same as the wallet and profile.
-      const status = await streakService.getStatus().catch(() => null);
-      setStreak(status?.currentStreak ?? 0);
+      // Reward streak: sets the tier and rate; Home only uses it for the freeze prompt.
+      setRewardStreak(await streakService.getStatus().catch(() => null));
     };
-    const unsub = navigation.addListener('focus', () => { load(); loadQuiz(); });
-    load(); loadQuiz();
+    const refresh = () => { load(); loadQuiz(); };
+    const unsub = navigation.addListener('focus', refresh);
+    refresh();
+
+    // Streaks change when the tab comes back into view and at midnight IST.
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    let midnight: ReturnType<typeof setTimeout>;
+    const scheduleMidnight = () => {
+      const ist = Date.now() + 5.5 * 3600e3;
+      const msToMidnight = 86400e3 - (ist % 86400e3) + 2000;
+      midnight = setTimeout(() => { refresh(); scheduleMidnight(); }, msToMidnight);
+    };
+    scheduleMidnight();
 
     (async () => {
       // Home redirects a user without a verified phone to the OTP page; don't start
@@ -227,7 +246,11 @@ export function DashboardScreen({ navigation, route }: any) {
       }
     })();
 
-    return unsub;
+    return () => {
+      unsub();
+      document.removeEventListener('visibilitychange', onVisible);
+      clearTimeout(midnight);
+    };
   }, [navigation]);
 
   const nav = (screen: string, p?: any) => navigation.navigate(screen, p);
@@ -331,6 +354,23 @@ export function DashboardScreen({ navigation, route }: any) {
       {bf && (
         <View style={[z.container, { paddingHorizontal: pad, marginTop: 24 }]}>
           <BFHomeBanner wide={!isMobile} onPress={() => navigation.navigate('SchedulePickup')} />
+        </View>
+      )}
+
+      {/* A missed day can be frozen only today; doing a quiz, pickup or referral first restarts the streak. */}
+      {rewardStreak?.freezeAvailable && (
+        <View style={[z.container, { marginTop: 20, paddingHorizontal: pad }]}>
+          <TouchableOpacity activeOpacity={0.9} onPress={() => nav('Wallet')} style={z.freezeBanner} accessibilityRole="button">
+            <Snowflake size={22} color="#0ea5e9" />
+            <View style={{ flex: 1 }}>
+              <Text style={z.freezeTitle}>Your {rewardStreak.currentStreak}-day streak is at risk</Text>
+              <Text style={z.freezeText}>
+                {rewardStreak.atRiskForDate ? `You missed ${new Date(`${rewardStreak.atRiskForDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}. ` : ''}
+                Freeze it in your wallet before you play the quiz or book a pickup today, or your tier drops to Bronze.
+              </Text>
+            </View>
+            <View style={z.freezeCta}><Text style={z.freezeCtaText}>Freeze</Text></View>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -629,8 +669,8 @@ export function DashboardScreen({ navigation, route }: any) {
       )}
     </ScrollView>
 
-    <StreakModal visible={showStreak} onClose={() => setShowStreak(false)} streak={streak} />
-    <QuizCalendarModal visible={showQuizCal} onClose={() => setShowQuizCal(false)} playedDates={quizDays} streak={quizStreak} />
+    <StreakModal visible={showStreak} onClose={() => setShowStreak(false)} streak={streak} activeToday={pickupToday} />
+    <QuizCalendarModal visible={showQuizCal} onClose={() => setShowQuizCal(false)} playedDates={quizDays} unfinishedDates={quizUnfinished} streak={quizStreak} />
     {showLaunchPopup && <LaunchDayPopup onClose={() => setShowLaunchPopup(false)} />}
     </View>
   );
@@ -747,6 +787,11 @@ const useStyles = makeStyles((c) => ({
 
   // Welcome bonus banner
   welcomeBonusBanner: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 18, padding: 16 },
+  freezeBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, backgroundColor: '#f0f9ff', borderWidth: 1, borderColor: '#bae6fd' },
+  freezeTitle: { color: '#0369a1', fontSize: 14, fontWeight: '900', marginBottom: 2 },
+  freezeText: { color: '#0c4a6e', fontSize: 12.5, fontWeight: '600', lineHeight: 18 },
+  freezeCta: { backgroundColor: '#0ea5e9', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 100 },
+  freezeCtaText: { color: '#ffffff', fontWeight: '800', fontSize: 13 },
   welcomeBonusText: { flex: 1, color: 'white', fontSize: 13, fontWeight: '700', lineHeight: 19 },
 
   // Featured rewards

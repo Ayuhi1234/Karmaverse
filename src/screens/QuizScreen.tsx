@@ -135,6 +135,8 @@ export function QuizScreen({ navigation }: any) {
   const correctCountRef = useRef(0);
   const totalCoinsRef = useRef(0);
   const questionsAttemptedRef = useRef(0);
+  // currentStreak from the server's reply to the last answer; it already includes today.
+  const serverStreakRef = useRef<number | null>(null);
   // Guards against double-submission from a fast double-tap: React state updates
   // (selectedAnswer/isSubmitting) aren't synchronous, so a second tap can fire before
   // the first render reflects them. A ref updates immediately, closing that window.
@@ -224,14 +226,16 @@ export function QuizScreen({ navigation }: any) {
     return () => clearTimeout(t);
   }, [timeLeft, screenState, selectedAnswer, isSubmitting, isOffline]);
 
-  const finishQuiz = async () => {
+  // completed is false when the user quits partway: today's quiz is used up but the
+  // day doesn't count toward the streak.
+  const finishQuiz = async (completed = true) => {
     const todayStr = getLocalDateStr();
     const histKey = quizStreakKey.replace('quizStreak_', 'quizHistory_');
     const raw = await AsyncStorage.getItem(histKey);
     let history: string[] = [];
     try { const parsed = JSON.parse(raw || '[]'); if (Array.isArray(parsed)) history = parsed; } catch {}
-    if (!history.includes(todayStr)) history.push(todayStr);
-    const newStreak = quizStreakFrom(history);
+    if (completed && !history.includes(todayStr)) history.push(todayStr);
+    const newStreak = completed && serverStreakRef.current !== null ? serverStreakRef.current : quizStreakFrom(history);
     await AsyncStorage.setItem(quizDateKey, todayStr);
     await AsyncStorage.setItem(quizStreakKey, String(newStreak));
     addNotification({
@@ -256,7 +260,7 @@ export function QuizScreen({ navigation }: any) {
     showAlert(
       'Exit quiz?',
       hasAttempted
-        ? `You've earned ${totalCoinsRef.current} coins so far. Exit and save your progress? Quiz will be locked for today.`
+        ? `You've earned ${totalCoinsRef.current} coins so far. If you exit now, today's quiz won't count toward your streak and stays locked until tomorrow.`
         : 'Are you sure you want to exit? No coins earned yet.',
       [
         { text: 'Continue playing', style: 'cancel' },
@@ -266,7 +270,7 @@ export function QuizScreen({ navigation }: any) {
           onPress: async () => {
             try { await quizService.quit(); } catch {}
             if (hasAttempted) {
-              await finishQuiz();
+              await finishQuiz(false);
             } else {
               navigation.goBack();
             }
@@ -297,6 +301,8 @@ export function QuizScreen({ navigation }: any) {
       // scores every answer as wrong.
       const qId = q.questionId || q.id || q._id || q.qId || `q${currentQ}`;
       const result: AnswerResult = await quizService.submit(qId, option);
+      const replyStreak = (result as any).currentStreak;
+      if (currentQ === questions.length - 1 && typeof replyStreak === 'number') serverStreakRef.current = replyStreak;
       // Safety net: if the server returns the correct answer text and it matches
       // what the user picked, treat it as correct even if the `correct` flag is
       // off (guards against a backend flag/normalisation mismatch).
@@ -372,6 +378,7 @@ export function QuizScreen({ navigation }: any) {
       setIsPerfectScore(false);
       correctCountRef.current = 0;
       totalCoinsRef.current = 0;
+      serverStreakRef.current = null;
       isSubmittingRef.current = false;
       setSelectedAnswer(null);
       setAnswerResult(null);
