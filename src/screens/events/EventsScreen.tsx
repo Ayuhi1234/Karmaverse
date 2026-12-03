@@ -32,13 +32,16 @@ const STEPS = [
 ];
 
 // karmaverse.earth/events: every published event and challenge.
-export function EventsScreen({ navigation }: any) {
+export function EventsScreen({ navigation, route }: any) {
   const styles = useStyles();
   const { colors } = useTheme();
   const { cols, isWide, isPhone } = useColumns(330);
   const scrollRef = useRef<ScrollView>(null);
   const searchRef = useRef<TextInput>(null);
   const [listY, setListY] = useState(0);
+  // Where the page body starts inside the scroll view (below the EventHub header).
+  // listY is measured inside the page body, so the list's real position is pageY + listY.
+  const [pageY, setPageY] = useState(0);
 
   // Last-seen data first (instant on a return visit), then fresh data from load().
   const [events, setEvents] = useState<EventCard[] | null>(() => eventHub.cachedList()?.events ?? null);
@@ -102,7 +105,16 @@ export function EventsScreen({ navigation }: any) {
     { key: 'completed', title: 'Past events', eyebrow: 'Completed' },
   ];
   const open = (e: EventCard) => navigation.navigate('EventDetail', { slug: e.slug });
-  const explore = () => scrollRef.current?.scrollTo({ y: Math.max(0, listY - 12), animated: true });
+  const explore = () => scrollRef.current?.scrollTo({ y: Math.max(0, pageY + listY - 12), animated: true });
+
+  // Opened with { section: 'browse' } (Explore events on My Events): skip the banner and
+  // open on the search and filters, once the list has been laid out.
+  const wantsBrowse = route?.params?.section === 'browse';
+  useEffect(() => {
+    if (!wantsBrowse || !listY) return;
+    scrollRef.current?.scrollTo({ y: Math.max(0, pageY + listY - 12), animated: false });
+    navigation.setParams({ section: undefined });
+  }, [wantsBrowse, listY, pageY, navigation]);
   const moment = featured ? nextMoment(featured) : null;
   const ft = categoryTheme(featured?.category);
 
@@ -118,7 +130,7 @@ export function EventsScreen({ navigation }: any) {
       <ScrollView ref={scrollRef} contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
         <EventHubHeader navigation={navigation} title="EventHub" active="events" />
 
-        <View style={styles.page}>
+        <View style={styles.page} onLayout={(e) => setPageY(e.nativeEvent.layout.y)}>
           {/* Hero */}
           <LinearGradient colors={['#022c16', '#065f46', '#15803d']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.hero, isWide && styles.heroWide]}>
             <Contours color="#bbf7d0" opacity={0.28} />

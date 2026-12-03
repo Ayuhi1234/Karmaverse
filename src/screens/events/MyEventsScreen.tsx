@@ -60,7 +60,7 @@ export function MyEventsScreen({ navigation }: any) {
                 {t.events === 0 && (
                   <View style={{ alignItems: 'center' }}>
                     <StateView empty emptyText="You haven't joined any events yet. Pick a challenge to get started." />
-                    <PrimaryButton label="Explore events" onPress={() => navigation.navigate('Events')} />
+                    <PrimaryButton label="Explore events" onPress={() => navigation.navigate('Events', { section: 'browse' })} />
                   </View>
                 )}
 
