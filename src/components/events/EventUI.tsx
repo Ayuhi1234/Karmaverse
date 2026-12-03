@@ -185,6 +185,7 @@ export function useCountdown(target?: string | null) {
   }, [t]);
   const ms = isFinite(t) ? Math.max(0, t - now) : 0;
   return {
+    ms,
     done: ms <= 0,
     days: Math.floor(ms / 86400000),
     hours: Math.floor((ms % 86400000) / 3600000),
@@ -194,11 +195,13 @@ export function useCountdown(target?: string | null) {
 }
 
 /** The moment that matters next for an event, with a label for it. */
-export function nextMoment(e: EventCard): { label: string; at: string } | null {
+export type MomentKind = 'start' | 'register' | 'end';
+
+export function nextMoment(e: EventCard): { label: string; at: string; kind: MomentKind } | null {
   const now = Date.now();
-  if (e.status === 'upcoming') return { label: 'Starts in', at: e.startAt };
-  if (e.status === 'live' && e.registration === 'open' && new Date(e.regClosesAt).getTime() > now) return { label: 'Registration closes in', at: e.regClosesAt };
-  if (e.status === 'live') return { label: 'Ends in', at: e.endAt };
+  if (e.status === 'upcoming') return { label: 'Starts in', at: e.startAt, kind: 'start' };
+  if (e.status === 'live' && e.registration === 'open' && new Date(e.regClosesAt).getTime() > now) return { label: 'Registration closes in', at: e.regClosesAt, kind: 'register' };
+  if (e.status === 'live') return { label: 'Ends in', at: e.endAt, kind: 'end' };
   return null;
 }
 
@@ -392,23 +395,47 @@ export function Banner({ uri, height, title, category, radius = 0, iconTop }: { 
 
 // ── time ─────────────────────────────────────────────────────────────────────
 
-export function Countdown({ at, label, onDark }: { at: string; label: string; onDark?: boolean }) {
+// Registration countdown urgency: green normally, orange when under 3 days are left, red
+// when under 24 hours are left. "Starts in" and "Ends in" countdowns always stay green.
+const URGENT_MS = 3 * 86400000;
+const CRITICAL_MS = 24 * 3600000;
+type Urgency = { box: string; border: string; label: string; cell: string; num: string; unit: string };
+const URGENCY: Record<'urgent' | 'critical', Urgency> = {
+  urgent: { box: '#ffedd5', border: '#fb923c', label: '#c2410c', cell: '#fed7aa', num: '#7c2d12', unit: '#9a3412' },
+  critical: { box: '#fee2e2', border: '#f87171', label: '#b91c1c', cell: '#fecaca', num: '#7f1d1d', unit: '#991b1b' },
+};
+
+export function Countdown({ at, label, onDark, kind }: { at: string; label: string; onDark?: boolean; kind?: MomentKind }) {
   const styles = useStyles();
+  const { colors } = useTheme();
   const c = useCountdown(at);
   if (c.done) return null;
+  const level = kind === 'register' ? (c.ms < CRITICAL_MS ? 'critical' : c.ms < URGENT_MS ? 'urgent' : null) : null;
+  const u = level ? URGENCY[level] : null;
+  // Plenty of time left: the green theme. On the green banner (onDark) it is already green
+  // and white; on a normal page background it uses the theme's own greens.
+  const green: Urgency = { box: '', border: '', label: colors.primary, cell: colors.primarySoft, num: colors.primaryDeep, unit: colors.primary };
+  const tone = u || (onDark ? null : green);
+  const labelColor = tone ? tone.label : '#bbf7d0';
   const cells: [number, string][] = [[c.days, 'days'], [c.hours, 'hrs'], [c.minutes, 'min'], [c.seconds, 'sec']];
   return (
-    <View style={{ gap: 8 }} accessibilityLabel={`${label} ${c.days} days ${c.hours} hours ${c.minutes} minutes`}>
-      <Text style={[styles.countLabel, onDark && { color: '#bbf7d0' }]}>{label.toUpperCase()}</Text>
+    <View
+      style={[{ gap: 8 }, u && { alignSelf: 'flex-start', backgroundColor: u.box, borderColor: u.border, borderWidth: 1.5, borderRadius: 16, padding: 12 }]}
+      accessibilityLabel={`${label} ${c.days} days ${c.hours} hours ${c.minutes} minutes${level === 'critical' ? ', closing very soon' : level === 'urgent' ? ', closing soon' : ''}`}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Clock size={13} color={labelColor} />
+        <Text style={[styles.countLabel, { color: labelColor }]}>{label.toUpperCase()}</Text>
+      </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        {cells.map(([v, u]) => <CountCell key={u} value={v} unit={u} onDark={onDark} />)}
+        {cells.map(([v, un]) => <CountCell key={un} value={v} unit={un} onDark={onDark && !u} urgency={tone} />)}
       </View>
     </View>
   );
 }
 
 /** One countdown digit box; the number drops in each time it changes. */
-function CountCell({ value, unit, onDark }: { value: number; unit: string; onDark?: boolean }) {
+function CountCell({ value, unit, onDark, urgency }: { value: number; unit: string; onDark?: boolean; urgency?: Urgency | null }) {
   const styles = useStyles();
   const reduced = useReducedMotion();
   const v = useRef(new Animated.Value(1)).current;
@@ -420,12 +447,12 @@ function CountCell({ value, unit, onDark }: { value: number; unit: string; onDar
     Animated.timing(v, { toValue: 1, duration: 320, easing: Easing.out(Easing.back(2)), useNativeDriver: ND }).start();
   }, [value, v, reduced]);
   return (
-    <View style={[styles.countCell, onDark && styles.countCellDark, { overflow: 'hidden' }]}>
-      <Animated.Text style={[styles.countNum, onDark && { color: '#ffffff' }, {
+    <View style={[styles.countCell, onDark && styles.countCellDark, urgency && { backgroundColor: urgency.cell }, { overflow: 'hidden' }]}>
+      <Animated.Text style={[styles.countNum, onDark && { color: '#ffffff' }, urgency && { color: urgency.num }, {
         opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.2, 1] }),
         transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) }],
       }]}>{String(value).padStart(2, '0')}</Animated.Text>
-      <Text style={[styles.countUnit, onDark && { color: '#bbf7d0' }]}>{unit}</Text>
+      <Text style={[styles.countUnit, onDark && { color: '#bbf7d0' }, urgency && { color: urgency.unit }]}>{unit}</Text>
     </View>
   );
 }

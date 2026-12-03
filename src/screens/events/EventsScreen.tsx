@@ -203,7 +203,7 @@ export function EventsScreen({ navigation, route }: any) {
                     <Text style={styles.featuredTitle}>{featured.title}</Text>
                     <Text style={styles.featuredText}>{featured.summary}</Text>
                     <Text style={styles.featuredMeta}>{fmtRange(featured.startAt, featured.endAt)} · {featured.durationDays} days · {featured.fee} · {featured.participants.toLocaleString('en-IN')} joined</Text>
-                    {moment && <Countdown at={moment.at} label={moment.label} onDark />}
+                    {moment && <Countdown at={moment.at} label={moment.label} kind={moment.kind} onDark />}
                     <View style={styles.featuredCta}>
                       <Text style={styles.featuredCtaText}>{ctaLabel(featured)}</Text>
                       <ArrowRight size={16} color="#052e16" />

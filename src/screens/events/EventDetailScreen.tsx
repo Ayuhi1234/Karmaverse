@@ -139,7 +139,7 @@ export function EventDetailScreen({ navigation, route }: any) {
                   </View>
                   {moment && (
                     <View style={[styles.countBox, isWide && { flex: 1 }]}>
-                      <Countdown at={moment.at} label={moment.label} />
+                      <Countdown at={moment.at} label={moment.label} kind={moment.kind} />
                       <TimeBar event={ev} />
                       {!!ev.audience && <Text style={styles.audience}>For {ev.audience.charAt(0).toLowerCase() + ev.audience.slice(1)}</Text>}
                     </View>
