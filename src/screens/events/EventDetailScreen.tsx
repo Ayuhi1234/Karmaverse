@@ -311,6 +311,9 @@ function ListSection({ title, items, eyebrow }: { title: string; items: string[]
   );
 }
 
+// Shown when Confirm is tapped without agreeing to the terms; cleared as soon as the toggle is on (KAR-752).
+const CONSENT_MSG = 'Please agree to the event terms to continue.';
+
 function RegisterModal({ ev, me, onClose, onDone, onLogin, onParticipate }: {
   ev: EventDetail; me: MyEvent | null; onClose: () => void; onDone: () => void; onLogin: () => void; onParticipate: () => void;
 }) {
@@ -340,7 +343,7 @@ function RegisterModal({ ev, me, onClose, onDone, onLogin, onParticipate }: {
   const submit = async () => {
     setErr('');
     if (missing) { setErr('Fill in every field marked as required.'); return; }
-    if (!consent) { setErr('Tick the box to agree to the event terms.'); return; }
+    if (!consent) { setErr(CONSENT_MSG); return; }
     setBusy(true);
     try {
       let source = '';
@@ -385,7 +388,7 @@ function RegisterModal({ ev, me, onClose, onDone, onLogin, onParticipate }: {
                 <Field id="reg-city" label="City *" value={form.city} onChangeText={set('city')} maxLength={60} />
                 <Field id="reg-ref" label="Referral code (optional)" value={form.referralCode} onChangeText={(v) => set('referralCode')(v.toUpperCase())} autoCapitalize="characters" maxLength={20} hint="The KarmaVerse referral code of a friend who is already registered" />
                 <View style={styles.consent}>
-                  <Switch value={consent} onValueChange={setConsent} trackColor={{ true: colors.primary, false: colors.borderStrong }} accessibilityLabel="Agree to the event terms" />
+                  <Switch value={consent} onValueChange={(v) => { setConsent(v); if (v && err === CONSENT_MSG) setErr(''); }} trackColor={{ true: colors.primary, false: colors.borderStrong }} accessibilityLabel="Agree to the event terms" />
                   <Text style={styles.consentText}>I agree to the event rules, and to KarmaVerse contacting me about this event by email or phone.</Text>
                 </View>
                 {!!err && <Notice tone="bad">{err}</Notice>}
