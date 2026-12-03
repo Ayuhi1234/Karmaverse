@@ -37,6 +37,7 @@ export function EventsScreen({ navigation }: any) {
   const { colors } = useTheme();
   const { cols, isWide, isPhone } = useColumns(330);
   const scrollRef = useRef<ScrollView>(null);
+  const searchRef = useRef<TextInput>(null);
   const [listY, setListY] = useState(0);
 
   // Last-seen data first (instant on a return visit), then fresh data from load().
@@ -206,16 +207,22 @@ export function EventsScreen({ navigation }: any) {
               <SectionTitle eyebrow="Browse">Find your next challenge</SectionTitle>
               <View style={styles.searchBox}>
                 <Search size={18} color={colors.textMuted} />
+                {/* Enter keeps the cursor in the box (the web default would take it out), so the
+                    search can be changed straight away. Results already update as you type. */}
                 <TextInput
+                  ref={searchRef}
                   value={q}
                   onChangeText={setQ}
+                  blurOnSubmit={false}
+                  submitBehavior="submit"
+                  enterKeyHint="search"
                   placeholder="Search by name, topic or category"
                   placeholderTextColor={colors.textFaint}
                   style={styles.searchInput}
                   accessibilityLabel="Search events"
                   nativeID="events-search"
                 />
-                {!!q && <TouchableOpacity onPress={() => setQ('')} accessibilityLabel="Clear search"><X size={18} color={colors.textMuted} /></TouchableOpacity>}
+                {!!q && <TouchableOpacity onPress={() => { setQ(''); searchRef.current?.focus(); }} accessibilityLabel="Clear search"><X size={18} color={colors.textMuted} /></TouchableOpacity>}
               </View>
               <View style={styles.filters}>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
