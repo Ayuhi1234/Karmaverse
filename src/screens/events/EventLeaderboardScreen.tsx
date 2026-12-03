@@ -53,9 +53,22 @@ export function EventLeaderboardScreen({ navigation, route }: any) {
     description: 'Ranked by verified points. Ties go to whoever reached the score first.',
   }), [title, eventTitle, isOverall]);
 
-  const tab = (label: string, s: Scope) => (
-    <TouchableOpacity key={s} onPress={() => { setScope(s); setPage(1); }} style={[styles.tab, scope === s && styles.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: scope === s }}>
-      <Text style={[styles.tabText, scope === s && styles.tabTextOn]}>{label}</Text>
+  // The leaderboard views on offer. The selected one is a plain label, not a button,
+  // so it never looks clickable while doing nothing (e.g. Overall on the overall page).
+  // Time-based views (Weekly, Monthly, Yearly) can be added to this list later, once the
+  // EventHub backend can rank verified points by date. "Daily" here means one event day.
+  const tabs: { label: string; scope: Scope; show: boolean }[] = [
+    { label: 'This event', scope: 'event', show: !isOverall },
+    { label: 'Daily', scope: 'day', show: !isOverall && days.length > 1 },
+    { label: 'Overall', scope: 'overall', show: true },
+  ];
+  const tab = (label: string, s: Scope) => scope === s ? (
+    <View key={s} style={[styles.tab, styles.tabOn, styles.tabStatic]} accessibilityRole="tab" accessibilityState={{ selected: true }}>
+      <Text selectable={false} style={[styles.tabText, styles.tabTextOn]}>{label}</Text>
+    </View>
+  ) : (
+    <TouchableOpacity key={s} onPress={() => { setScope(s); setPage(1); }} style={styles.tab} accessibilityRole="tab" accessibilityState={{ selected: false }}>
+      <Text style={styles.tabText}>{label}</Text>
     </TouchableOpacity>
   );
 
@@ -65,9 +78,7 @@ export function EventLeaderboardScreen({ navigation, route }: any) {
         <EventHubHeader navigation={navigation} title={title} subtitle="Ranked by verified points. Ties go to whoever got there first." active="events" />
         <View style={styles.page}>
           <View style={styles.tabs} accessibilityRole="tablist">
-            {!isOverall && tab('This event', 'event')}
-            {!isOverall && days.length > 1 && tab('Daily', 'day')}
-            {tab('Overall', 'overall')}
+            {tabs.filter((t) => t.show).map((t) => tab(t.label, t.scope))}
           </View>
           {scope === 'day' && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.days}>
@@ -172,6 +183,8 @@ const useStyles = makeStyles((c) => ({
   tabs: { flexDirection: 'row', gap: 6, backgroundColor: c.surfaceAlt, borderRadius: 12, padding: 4, alignSelf: 'flex-start', marginTop: 12 },
   tab: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 9 },
   tabOn: { backgroundColor: c.surface },
+  // The selected tab is a label: a normal arrow cursor on the web, not a hand or a text cursor.
+  tabStatic: Platform.OS === 'web' ? ({ cursor: 'default', userSelect: 'none' } as any) : {},
   tabText: { fontSize: 14, fontWeight: '700', color: c.textMuted },
   tabTextOn: { color: c.text },
   days: { gap: 8 },
