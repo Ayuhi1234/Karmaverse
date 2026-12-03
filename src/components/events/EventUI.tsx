@@ -298,7 +298,13 @@ export function StatusPill({ status, label, onImage }: { status: EventStatus; la
   );
 }
 
-export function Chip({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'good' | 'warn' | 'bad' }) {
+/**
+ * "Waiting for review" yellow, the same everywhere on EventHub. Fixed colours (not the
+ * theme's), so the badge reads the same in light and dark mode: dark brown text on yellow.
+ */
+export const REVIEW_YELLOW = { bg: '#fde047', fg: '#422006', soft: '#fef9c3', border: '#facc15', icon: '#ca8a04', onDark: '#fde047' };
+
+export function Chip({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'good' | 'warn' | 'bad' | 'review' }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const map = {
@@ -306,6 +312,7 @@ export function Chip({ label, tone = 'neutral' }: { label: string; tone?: 'neutr
     good: { bg: colors.successSoft, fg: colors.success },
     warn: { bg: colors.surfaceAlt, fg: colors.warning },
     bad: { bg: colors.dangerSoft, fg: colors.danger },
+    review: { bg: REVIEW_YELLOW.bg, fg: REVIEW_YELLOW.fg },
   }[tone];
   return (
     <View style={[styles.pill, { backgroundColor: map.bg }]}>

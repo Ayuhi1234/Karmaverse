@@ -8,7 +8,7 @@ import { setPageMeta } from '../../utils/pageMeta';
 import { trackEvent } from '../../utils/analytics';
 import { WebFooter } from '../../components/shared/WebFooter';
 import { eventHub, MyEvent, MyTask, fmtDate, isLoginError, pickImageFile, compressImage, downloadBase64 } from '../../services/eventhub';
-import { EventHubHeader, StateView, PrimaryButton, SectionTitle, Field, Notice, Chip, StatusPill, goLogin, ProgressRing, Contours, FadeIn, CountUp, PulseRing, Pop, pts } from '../../components/events/EventUI';
+import { EventHubHeader, StateView, PrimaryButton, SectionTitle, Field, Notice, Chip, StatusPill, goLogin, ProgressRing, Contours, FadeIn, CountUp, PulseRing, Pop, pts, REVIEW_YELLOW } from '../../components/events/EventUI';
 import { LaunchConfetti } from '../../components/shared/LaunchConfetti';
 
 type Registered = Extract<MyEvent, { event: any }>;
@@ -100,7 +100,7 @@ export function ParticipateScreen({ navigation, route }: any) {
                       <FadeIn delay={300}><Text style={styles.heroTitle}>{heroLine(data)}</Text></FadeIn>
                       <View style={styles.heroStats}>
                         <View style={styles.heroStat}><CountUp value={data.approvedTasks} suffix={`/${data.totalTasks}`} style={styles.heroStatNum} /><Text style={styles.heroStatLabel}>approved</Text></View>
-                        <View style={styles.heroStat}><CountUp value={data.pendingTasks} style={styles.heroStatNum} /><Text style={styles.heroStatLabel}>in review</Text></View>
+                        <View style={styles.heroStat}><CountUp value={data.pendingTasks} style={[styles.heroStatNum, { color: REVIEW_YELLOW.onDark }]} /><Text style={[styles.heroStatLabel, { color: REVIEW_YELLOW.onDark }]}>in review</Text></View>
                         <TouchableOpacity style={styles.heroStat} onPress={() => navigation.navigate('EventLeaderboard', { slug })} accessibilityRole="link">
                           <Text style={styles.heroStatNum}>{data.rank ? `#${data.rank}` : '–'}</Text>
                           <View style={styles.row}><Trophy size={11} color="#bbf7d0" /><Text style={styles.heroStatLabel}>rank</Text></View>
@@ -258,14 +258,14 @@ function TaskCard({ slug, task, onChanged, onLogin, onCelebrate }: { slug: strin
 
   const statusChip = () => {
     if (s?.status === 'approved') return <Chip tone="good" label={`Approved · ${pts(s.points)}`} />;
-    if (s?.status === 'pending') return <Chip tone="warn" label="Waiting for review" />;
+    if (s?.status === 'pending') return <Chip tone="review" label="Waiting for review" />;
     if (s?.status === 'rejected') return <Chip tone="bad" label="Needs changes" />;
     if (task.state === 'locked') return <Chip label={`Opens ${fmtDate(task.opensAt)}`} />;
     if (task.state === 'closed') return <Chip label="Closed" />;
     return <Chip tone="good" label="Open now" />;
   };
   const icon = s?.status === 'approved' ? <CheckCircle2 size={22} color={colors.success} />
-    : s?.status === 'pending' ? <Clock size={22} color={colors.warning} />
+    : s?.status === 'pending' ? <Clock size={22} color={REVIEW_YELLOW.icon} />
     : s?.status === 'rejected' ? <XCircle size={22} color={colors.danger} />
     : task.state === 'locked' ? <Lock size={20} color={colors.textFaint} /> : null;
 

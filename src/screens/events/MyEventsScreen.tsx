@@ -6,7 +6,7 @@ import { useTheme, makeStyles } from '../../theme';
 import { setPageMeta } from '../../utils/pageMeta';
 import { WebFooter } from '../../components/shared/WebFooter';
 import { eventHub, Dashboard, DashboardItem, fmtDate, isLoginError, downloadBase64 } from '../../services/eventhub';
-import { EventHubHeader, StateView, StatusPill, PrimaryButton, SectionTitle, Notice, Chip, goLogin, Grid, useColumns, MAX_WIDTH } from '../../components/events/EventUI';
+import { EventHubHeader, StateView, StatusPill, PrimaryButton, SectionTitle, Notice, Chip, goLogin, Grid, useColumns, MAX_WIDTH, REVIEW_YELLOW } from '../../components/events/EventUI';
 
 // karmaverse.earth/my-events: the participant's dashboard across every event.
 export function MyEventsScreen({ navigation }: any) {
@@ -49,12 +49,16 @@ export function MyEventsScreen({ navigation }: any) {
                     ['Waiting for review', t.pendingSubmissions],
                     ['Certificates', t.certificates],
                     ['Overall rank', t.overallRank ? `#${t.overallRank}` : '–'],
-                  ].map(([label, value]) => (
-                    <View key={String(label)} style={styles.total}>
-                      <Text style={styles.totalValue}>{value}</Text>
-                      <Text style={styles.totalLabel}>{label}</Text>
-                    </View>
-                  ))}
+                  ].map(([label, value]) => {
+                    // "Waiting for review" is shown in yellow everywhere on EventHub.
+                    const review = label === 'Waiting for review';
+                    return (
+                      <View key={String(label)} style={[styles.total, review && { backgroundColor: REVIEW_YELLOW.soft, borderColor: REVIEW_YELLOW.border }]}>
+                        <Text style={[styles.totalValue, review && { color: REVIEW_YELLOW.fg }]}>{value}</Text>
+                        <Text style={[styles.totalLabel, review && { color: REVIEW_YELLOW.fg }]}>{label}</Text>
+                      </View>
+                    );
+                  })}
                 </View>
 
                 {t.events === 0 && (
@@ -116,7 +120,7 @@ function EventItem({ item, navigation }: { item: DashboardItem; navigation: any 
       )}
       {item.pendingSubmissions.length > 0 && (
         <View style={styles.block}>
-          <Text style={styles.blockTitle}>Waiting for review</Text>
+          <Chip tone="review" label="Waiting for review" />
           {item.pendingSubmissions.map((p) => <Text key={p.day} style={styles.line}>Day {p.day}: {p.title} · sent {fmtDate(p.submittedAt)}</Text>)}
         </View>
       )}
