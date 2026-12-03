@@ -105,14 +105,17 @@ export function EventsScreen({ navigation, route }: any) {
     { key: 'completed', title: 'Past events', eyebrow: 'Completed' },
   ];
   const open = (e: EventCard) => navigation.navigate('EventDetail', { slug: e.slug });
-  const explore = () => scrollRef.current?.scrollTo({ y: Math.max(0, pageY + listY - 12), animated: true });
+  // The Browse section starts with 36px of space above its heading; scrolling 12px into it
+  // hides the banner completely and keeps the "BROWSE" label fully visible (KAR-753).
+  const listTop = () => Math.max(0, pageY + listY + 12);
+  const explore = () => scrollRef.current?.scrollTo({ y: listTop(), animated: true });
 
   // Opened with { section: 'browse' } (Explore events on My Events): skip the banner and
   // open on the search and filters, once the list has been laid out.
   const wantsBrowse = route?.params?.section === 'browse';
   useEffect(() => {
     if (!wantsBrowse || !listY) return;
-    scrollRef.current?.scrollTo({ y: Math.max(0, pageY + listY - 12), animated: false });
+    scrollRef.current?.scrollTo({ y: listTop(), animated: false });
     navigation.setParams({ section: undefined });
   }, [wantsBrowse, listY, pageY, navigation]);
   const moment = featured ? nextMoment(featured) : null;
