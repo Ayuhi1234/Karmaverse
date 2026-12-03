@@ -115,7 +115,16 @@ export function EventLeaderboardScreen({ navigation, route }: any) {
                   </View>
                   {data.rows.map((r, idx) => (
                     <FadeIn key={r.rank} delay={Math.min(idx, 12) * 50} distance={10} style={[styles.tr, r.rank <= 3 && styles.top3]}>
-                      <Text style={[styles.cRank, styles.rank, r.rank <= 3 && { color: colors.primary }]}>{r.rank}</Text>
+                      {r.rank <= 3 ? (
+                        // Ranks 1-3 wear the podium's own medal colours (gold, silver, bronze).
+                        <View style={styles.cRank} accessibilityLabel={`Rank ${r.rank}`}>
+                          <View style={[styles.rankMedal, { backgroundColor: MEDALS[r.rank - 1].bg, borderColor: MEDALS[r.rank - 1].ring }]}>
+                            <Text style={[styles.rankMedalText, { color: MEDALS[r.rank - 1].ink }]}>{r.rank}</Text>
+                          </View>
+                        </View>
+                      ) : (
+                        <Text style={[styles.cRank, styles.rank]}>{r.rank}</Text>
+                      )}
                       <View style={styles.cName}>
                         <Text style={styles.name} numberOfLines={1}>{r.name}</Text>
                         {isPhone && <Text style={styles.sub} numberOfLines={1}>{[r.college, r.city].filter(Boolean).join(' · ')}</Text>}
@@ -190,6 +199,8 @@ const useStyles = makeStyles((c) => ({
   cCity: { flex: 1 },
   cPts: { width: 60, textAlign: 'right' },
   rank: { fontSize: 15, fontWeight: '900', color: c.textMuted, fontVariant: ['tabular-nums'] },
+  rankMedal: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  rankMedalText: { fontSize: 13, fontWeight: '900', fontVariant: ['tabular-nums'] },
   name: { fontSize: 15, fontWeight: '700', color: c.text },
   cell: { fontSize: 13, color: c.textMuted },
   pts: { fontSize: 16, fontWeight: '900', color: c.text, fontVariant: ['tabular-nums'] },
