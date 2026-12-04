@@ -113,8 +113,8 @@ export function EventDetailScreen({ navigation, route }: any) {
                     <FadeIn delay={360}><Text style={styles.summary}>{ev.summary}</Text></FadeIn>
                     <FadeIn delay={480} style={[styles.row, { marginTop: 4 }]}>
                       {primary(true)}
-                      <PrimaryButton label="Share" icon={<Share2 size={16} color="#ffffff" />} onPress={share} style={styles.ghostBtn} />
-                      <PrimaryButton label="Leaderboard" icon={<Trophy size={16} color="#ffffff" />} onPress={() => navigation.navigate('EventLeaderboard', { slug })} style={styles.ghostBtn} />
+                      <PrimaryButton ghost label="Share" icon={<Share2 size={16} color="#ffffff" />} onPress={share} />
+                      <PrimaryButton ghost label="Leaderboard" icon={<Trophy size={16} color="#ffffff" />} onPress={() => navigation.navigate('EventLeaderboard', { slug })} />
                     </FadeIn>
                   </View>
                 </View>
@@ -417,7 +417,6 @@ const useStyles = makeStyles((c) => ({
   heroCatText: { fontSize: 11, fontWeight: '800', color: '#052e16' },
   title: { fontSize: 30, fontWeight: '900', color: '#ffffff', lineHeight: 34, letterSpacing: -0.8, maxWidth: 820 },
   summary: { fontSize: 16, color: '#dcfce7', lineHeight: 23, maxWidth: 680 },
-  ghostBtn: { backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
 
   factsRow: { gap: 14, marginTop: 16 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

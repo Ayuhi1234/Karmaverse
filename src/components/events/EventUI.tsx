@@ -637,8 +637,13 @@ function Skeleton() {
   );
 }
 
-export function PrimaryButton({ label, onPress, disabled, busy, icon, quiet, danger, light, style }: {
-  label: string; onPress: () => void; disabled?: boolean; busy?: boolean; icon?: React.ReactNode; quiet?: boolean; danger?: boolean; light?: boolean; style?: any;
+// On the dark green banners (EventHub home, event page, bottom call to action), KAR-810:
+//   light = the main action: solid white with dark green text, a soft green halo and a green arrow badge,
+//           the most visible thing on the banner.
+//   ghost = a secondary action: white text, thin white outline, dark frosted-glass fill.
+// Both use fixed colours, not theme colours, because the banners are dark green in light and dark mode alike.
+export function PrimaryButton({ label, onPress, disabled, busy, icon, quiet, danger, light, ghost, style }: {
+  label: string; onPress: () => void; disabled?: boolean; busy?: boolean; icon?: React.ReactNode; quiet?: boolean; danger?: boolean; light?: boolean; ghost?: boolean; style?: any;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -648,14 +653,18 @@ export function PrimaryButton({ label, onPress, disabled, busy, icon, quiet, dan
       onPress={onPress}
       disabled={off}
       style={({ hovered, pressed }: any) => [
-        styles.btn, quiet && styles.btnQuiet, danger && styles.btnDanger, light && styles.btnLight, off && styles.btnOff,
-        (hovered || pressed) && !off && styles.btnHover, style,
+        styles.btn, quiet && styles.btnQuiet, danger && styles.btnDanger, light && styles.btnLight, ghost && styles.btnGhost, off && styles.btnOff,
+        light && !off && styles.btnLightArrow, light && off && styles.btnLightOff,
+        (hovered || pressed) && !off && styles.btnHover,
+        (hovered || pressed) && !off && light && styles.btnLightHover,
+        (hovered || pressed) && !off && ghost && styles.btnGhostHover, style,
       ]}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!off, busy: !!busy }}
     >
-      {busy ? <ActivityIndicator size="small" color={quiet || light ? colors.primary : colors.onPrimary} /> : icon}
-      <Text style={[styles.btnText, (quiet || light) && styles.btnTextQuiet]}>{label}</Text>
+      {busy ? <ActivityIndicator size="small" color={light ? HERO_BTN.lightText : ghost ? '#ffffff' : quiet ? colors.primary : colors.onPrimary} /> : icon}
+      <Text style={[styles.btnText, quiet && styles.btnTextQuiet, light && styles.btnTextLight, ghost && styles.btnTextGhost]}>{label}</Text>
+      {light && !off && <View style={styles.btnArrow}><ArrowRight size={15} color="#ffffff" strokeWidth={2.6} /></View>}
     </Pressable>
   );
 }
@@ -718,6 +727,8 @@ export function goLogin(navigation: any, name: string, params?: Record<string, a
 }
 
 const web = Platform.OS === 'web';
+/** Fixed colours for buttons on the dark green banners (KAR-810). Use `lightText` for a light button's icon. */
+export const HERO_BTN = { lightText: '#052e16', ghostFill: 'rgba(2,20,10,0.28)', ghostBorder: 'rgba(255,255,255,0.55)', ghostHover: 'rgba(255,255,255,0.16)' };
 const transition = web ? ({ transitionDuration: '200ms', transitionProperty: 'transform, box-shadow, background-color, border-color' } as any) : {};
 
 const useStyles = makeStyles((c) => ({
@@ -777,11 +788,20 @@ const useStyles = makeStyles((c) => ({
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: c.primary, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 100, alignSelf: 'flex-start', ...transition },
   btnHover: { transform: [{ translateY: -1 }], ...(web ? ({ boxShadow: '0 6px 18px rgba(22,163,74,0.28)' } as any) : {}) },
   btnQuiet: { backgroundColor: c.primarySoft },
-  btnLight: { backgroundColor: '#ffffff' },
+  // Banner buttons are all 48 px tall: the light one is 30 px arrow + 2 x 9 px, the ghost one has a min height.
+  btnLight: { backgroundColor: '#ffffff', minHeight: 48, paddingVertical: 9, paddingLeft: 24, ...(web ? ({ boxShadow: '0 10px 26px rgba(0,0,0,0.30), 0 0 0 4px rgba(74,222,128,0.22)' } as any) : { elevation: 4 }) },
+  btnLightArrow: { paddingRight: 9 },
+  btnLightOff: { paddingRight: 24, ...(web ? ({ boxShadow: 'none' } as any) : { elevation: 0 }) }, // disabled: no glow, so it doesn't look clickable
+  btnLightHover: { backgroundColor: '#f0fdf4', ...(web ? ({ boxShadow: '0 14px 32px rgba(0,0,0,0.34), 0 0 0 6px rgba(74,222,128,0.32)' } as any) : {}) },
+  btnArrow: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#16a34a', alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
+  btnGhost: { backgroundColor: HERO_BTN.ghostFill, borderWidth: 1, borderColor: HERO_BTN.ghostBorder, minHeight: 48, paddingHorizontal: 22, ...(web ? ({ backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' } as any) : {}) },
+  btnGhostHover: { backgroundColor: HERO_BTN.ghostHover, borderColor: '#ffffff' },
   btnDanger: { backgroundColor: c.danger },
   btnOff: { opacity: 0.55 },
   btnText: { color: c.onPrimary, fontWeight: '800', fontSize: 14 },
   btnTextQuiet: { color: c.primaryDeep },
+  btnTextLight: { color: HERO_BTN.lightText, fontSize: 15 },
+  btnTextGhost: { color: '#ffffff', fontSize: 15 },
 
   field: { gap: 6, flexGrow: 1 },
   fieldLabel: { fontSize: 13, fontWeight: '700', color: c.text },

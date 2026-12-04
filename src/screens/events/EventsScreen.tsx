@@ -151,8 +151,8 @@ export function EventsScreen({ navigation, route }: any) {
               </View>
               <FadeIn delay={720}><Text style={styles.heroText}>Free challenges for students and the KarmaVerse community. Do real green actions, get them verified, climb the leaderboard and earn certificates.</Text></FadeIn>
               <FadeIn delay={860} style={styles.row}>
-                <PrimaryButton light label="Explore events" icon={<ArrowRight size={16} color={colors.primaryDeep} />} onPress={explore} />
-                <PrimaryButton label="My events" onPress={() => navigation.navigate('MyEvents')} style={styles.ghostBtn} />
+                <PrimaryButton light label="Explore events" onPress={explore} />
+                <PrimaryButton ghost label="My events" onPress={() => navigation.navigate('MyEvents')} />
               </FadeIn>
             </View>
             <View style={[styles.statsCol, !isWide && styles.statsRow]}>
@@ -312,7 +312,6 @@ const useStyles = makeStyles((c) => ({
   heroTitleWide: { fontSize: 54, lineHeight: 56, letterSpacing: -1.6 },
   heroAccent: { color: '#86efac' },
   heroText: { color: '#d1fae5', fontSize: 16, lineHeight: 25, maxWidth: 560 },
-  ghostBtn: { backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
   statsCol: { gap: 12, width: 250 },
   statsRow: { flexDirection: 'row', width: '100%', gap: 10 },
   stat: { backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', borderRadius: 18, padding: 16 },
