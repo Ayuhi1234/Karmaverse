@@ -20,7 +20,7 @@ var CONFIG = {
   LEADERBOARD_CACHE_ROWS: 500,
   PAGE_SIZE_MAX: 50,
   TEXT_MAX: 3000,
-  TEXT_ONLY_MIN: 30,
+  TEXT_ONLY_MIN: 50, // KAR-760: was 30; the website checks the same 50
   LINK_MAX: 500,
   REASON_MAX: 300,
   ADJUST_MAX: 200,

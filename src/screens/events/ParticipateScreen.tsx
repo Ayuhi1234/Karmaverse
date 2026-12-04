@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, ScrollView, TouchableOpacity, Platform, Image, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -29,6 +30,7 @@ export function ParticipateScreen({ navigation, route }: any) {
   const load = useCallback(async (quiet = false) => {
     if (!quiet) { setError(null); setData(null); }
     setNeedsLogin(false);
+    setNotRegistered(false);
     try {
       const r = await eventHub.me(slug);
       if (!('event' in r)) { setNotRegistered(true); return; }
@@ -39,7 +41,14 @@ export function ParticipateScreen({ navigation, route }: any) {
     }
   }, [slug]);
 
-  useEffect(() => { load(); }, [load]);
+  // Re-check every time the page is shown, not only the first time. Someone who lands here before
+  // registering, registers on the event page and comes back must see their tasks without a refresh.
+  // A repeat visit refreshes quietly (no spinner); a first visit, or a different event, loads from scratch.
+  const loadedSlug = useRef('');
+  useFocusEffect(useCallback(() => {
+    load(loadedSlug.current === slug);
+    loadedSlug.current = slug;
+  }, [load, slug]));
   useEffect(() => {
     if (!data) return;
     return setPageMeta({ title: `${data.event.title}: my tasks | KarmaVerse EventHub` });
@@ -211,6 +220,20 @@ function Stat({ label, value, sub }: { label: string; value: string; sub: string
   );
 }
 
+// Text-only task answers (KAR-760). The minimum went up from 30 to 50 characters. EventHub's
+// Apps Script checks the same 50 (TEXT_ONLY_MIN in eventhub-sheets/apps-script/Config.gs); keep
+// the two equal. A different minimum per task needs a new Tasks column in the EventHub sheet (follow-up).
+const MIN_ANSWER_CHARS = 50;
+const MAX_ANSWER_CHARS = 3000;
+const TOO_SHORT_PREFIX = 'Please write at least';
+const tooShortMsg = (n: number) => `${TOO_SHORT_PREFIX} ${MIN_ANSWER_CHARS} characters (${MIN_ANSWER_CHARS - n} more needed).`;
+
+/** Below the minimum: progress towards it. At or above: the count against the maximum. */
+function answerHint(n: number) {
+  if (n < MIN_ANSWER_CHARS) return `${n}/${MIN_ANSWER_CHARS} characters minimum · ${MIN_ANSWER_CHARS - n} more needed`;
+  return `✓ Minimum reached · ${n.toLocaleString('en-IN')}/${MAX_ANSWER_CHARS.toLocaleString('en-IN')} characters`;
+}
+
 function TaskCard({ slug, task, onChanged, onLogin, onCelebrate }: { slug: string; task: MyTask; onChanged: () => void; onLogin: () => void; onCelebrate?: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -224,6 +247,8 @@ function TaskCard({ slug, task, onChanged, onLogin, onCelebrate }: { slug: strin
   const takesImage = task.accepts.includes('image');
   const takesLink = task.accepts.includes('link');
   const textOnly = !takesImage && !takesLink;
+  // Characters typed, ignoring spaces at the start and end (the same way they are counted on submit).
+  const answerLength = text.trim().length;
 
   const pick = async () => {
     setMsg(null);
@@ -238,7 +263,7 @@ function TaskCard({ slug, task, onChanged, onLogin, onCelebrate }: { slug: strin
 
   const send = async () => {
     setMsg(null);
-    if (textOnly && text.trim().length < 30) { setMsg({ tone: 'bad', text: 'Please write at least 30 characters.' }); return; }
+    if (textOnly && answerLength < MIN_ANSWER_CHARS) { setMsg({ tone: 'bad', text: tooShortMsg(answerLength) }); return; }
     if (!textOnly && !image && !link.trim()) { setMsg({ tone: 'bad', text: takesImage && takesLink ? 'Add a photo or a link as proof.' : takesImage ? 'Add a photo as proof.' : 'Add a link as proof.' }); return; }
     setBusy(true);
     try {
@@ -292,10 +317,14 @@ function TaskCard({ slug, task, onChanged, onLogin, onCelebrate }: { slug: strin
             id={`t-${task.id}-text`}
             label={textOnly ? 'Your answer *' : 'Describe what you did (optional)'}
             value={text}
-            onChangeText={setText}
+            onChangeText={(v) => {
+              setText(v);
+              // Once the minimum is reached, drop the old "write at least 50" warning so it doesn't linger.
+              if (msg?.text.startsWith(TOO_SHORT_PREFIX) && v.trim().length >= MIN_ANSWER_CHARS) setMsg(null);
+            }}
             multiline
-            maxLength={textOnly ? 3000 : 500}
-            hint={textOnly ? `${text.trim().length}/30 characters minimum` : undefined}
+            maxLength={textOnly ? MAX_ANSWER_CHARS : 500}
+            hint={textOnly ? answerHint(answerLength) : undefined}
           />
           {takesImage && (
             Platform.OS === 'web' ? (

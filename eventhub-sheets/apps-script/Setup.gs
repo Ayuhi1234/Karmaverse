@@ -121,13 +121,13 @@ function seedGreenImpactChallenge_() {
     'Updated at': new Date(),
   });
   var tasks = [
-    [1, 'Green Pledge', 'Write your personal sustainability pledge: three specific things you will do differently, starting this week. At least 30 characters.', 'text', 10, true],
+    [1, 'Green Pledge', 'Write your personal sustainability pledge: three specific things you will do differently, starting this week. At least 50 characters.', 'text', 10, true],
     [2, 'Waste Segregation', 'Set up separate dry and wet waste bins at home or in your hostel. Upload a photo showing both bins with waste correctly sorted.', 'image,text', 10, false],
     [3, 'Reuse Challenge', 'Give an item a second life instead of throwing it away. Upload a photo or a short video link showing the item and how you reused it.', 'image,link,text', 10, false],
     [4, 'Plastic-Free Day', 'Spend the day without single-use plastic. Share a photo or link showing what you used instead (cloth bag, steel bottle, tiffin) and a line about how it went.', 'image,link,text', 10, false],
     [5, 'Green Awareness', 'Create a poster, reel or post that teaches others one sustainability habit. Upload the poster or paste the link to your public post or reel.', 'image,link,text', 10, false],
     [6, 'Recycling Action', 'Recycle something properly: hand recyclables to a recycler or scrap dealer, or book a KarmaVerse pickup. Upload a photo or link as proof. A completed KarmaVerse pickup during the challenge earns 10 bonus points automatically.', 'image,link,text', 10, false],
-    [7, 'Green Impact Story', 'Write your impact report: what you did across the week, what changed, and what you will keep doing. Add a photo or link if you like. At least 30 characters.', 'text,image,link', 15, false],
+    [7, 'Green Impact Story', 'Write your impact report: what you did across the week, what changed, and what you will keep doing. Add a photo or link if you like. At least 50 characters.', 'text,image,link', 15, false],
   ];
   tasks.forEach(function (t) {
     appendRow_(TABS.TASKS, {
