@@ -61,6 +61,13 @@
   to = "/legal/privacy"
   status = 301
 
+# Smart app link: karmaverse.earth/app (no trailing slash) serves public/app/index.html,
+# which sends iPhones to the App Store, Android to Google Play and others to the site.
+[[redirects]]
+  from = "/app"
+  to = "/app/index.html"
+  status = 200
+
 # Real prerendered files (/, /login, /legal/privacy, /legal/terms, /legal/data-deletion) are served as-is —
 # Netlify only falls through to this catch-all for routes with no matching static file,
 # which covers every other in-app screen (all client-side routed via React Navigation).
