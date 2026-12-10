@@ -254,8 +254,9 @@ export function TransferScreen({ navigation }: any) {
               <Coins size={18} color={colors.textFaint} style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
-                value={amountInput}
-                onChangeText={(t) => setAmountInput(t.replace(/[^0-9]/g, ''))}
+                // Shown with Indian separators (1,00,000); kept as plain digits underneath.
+                value={amountInput ? formatNumber(Number(amountInput)) : ''}
+                onChangeText={(t) => setAmountInput(t.replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '').slice(0, 9))}
                 keyboardType="number-pad"
                 placeholder="e.g. 500"
                 placeholderTextColor={colors.textFaint}
@@ -269,7 +270,7 @@ export function TransferScreen({ navigation }: any) {
                   onPress={() => setAmountInput(String(amt))}
                   disabled={amt > balance}
                 >
-                  <Text style={[styles.quickChipText, amount === amt && styles.quickChipTextActive]}>{amt}</Text>
+                  <Text style={[styles.quickChipText, amount === amt && styles.quickChipTextActive]}>{formatNumber(amt)}</Text>
                 </TouchableOpacity>
               ))}
               <TouchableOpacity

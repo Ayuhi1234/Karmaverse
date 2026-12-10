@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, TouchableOpacity, ScrollView, StatusBar, Linking
+  View, Text, TouchableOpacity, ScrollView, StatusBar, ActivityIndicator
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LiveMap } from '../components/shared/LiveMap';
@@ -12,8 +12,9 @@ import {
 import { bookingService } from '../services/booking';
 import { useTheme, makeStyles } from '../theme';
 import { bookingCoins, bookingBoost } from '../utils/bookingCoins';
-import { rememberBooking } from '../utils/bookingCache';
-import { bookingStatusLabel } from '../utils/bookingStatus';
+import { cachedBooking, rememberBooking } from '../utils/bookingCache';
+import { agentPhone, callPhone } from '../utils/phoneCall';
+import { bookingStatusLabel, systemCancelNote } from '../utils/bookingStatus';
 import { festivePlainHeader, festiveGhostBtn, festiveHeaderText, hasFestiveHeader } from '../theme/festival';
 import { FestiveHeaderDecor, BoostChip } from '../components/festive/Festival';
 
@@ -33,53 +34,62 @@ const FALLBACK = {
 export function BookingDetailsScreen({ navigation, route }: any) {
   const styles = useStyles();
   const { colors, isDark } = useTheme();
-  const passed = route?.params?.booking;
-  const bookingId = passed?._id || passed?.id || '';
+  // Opened from a notification the params carry only the booking id, so the
+  // rest comes from the in-memory cache or the backend, never from demo data.
+  const param = route?.params?.booking;
+  const bookingId = param?._id || param?.id || route?.params?.bookingId || '';
+  const passed = param?.status ? param : (cachedBooking(bookingId) || param);
   const [agentData, setAgentData] = useState<any>(passed?.agent || null);
   const [fullBooking, setFullBooking] = useState<any>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     if (!bookingId) return;
+    setLoadFailed(false);
     bookingService.getBookingById(bookingId)
       .then((full: any) => {
         if (full?.agent) setAgentData(full.agent);
         if (full) setFullBooking(full);
       })
-      .catch(() => {});
+      .catch(() => setLoadFailed(true));
   }, [bookingId]);
+
+  // Demo values only when there is no booking at all; a real booking shows its own data.
+  const demo = !bookingId;
+  const src = fullBooking ? { ...passed, ...fullBooking } : passed;
+  const waiting = !demo && !src?.status;
 
   const rawId = bookingId || FALLBACK.id;
   const shortId = rawId.length > 10 ? `#${rawId.substring(0, 8).toUpperCase()}` : rawId;
 
   // Every item with its own quantity ("Newspaper × 2"), not just the first one.
-  const itemSrc = fullBooking ? { ...passed, ...fullBooking } : passed;
-  const items: { name: string; qty: number }[] = (Array.isArray(itemSrc?.categories) ? itemSrc.categories : [])
+  const items: { name: string; qty: number }[] = (Array.isArray(src?.categories) ? src.categories : [])
     .map((c: any) => ({ name: String(c?.subCategory || c?.category || '').trim(), qty: Math.max(1, Number(c?.quantity) || 1) }))
     .filter((i: { name: string }) => i.name);
-  // Demo values only when there is no booking at all; a real booking shows its own data.
-  const demo = !bookingId;
   const wasteType = items.length ? items[0].name : (demo ? FALLBACK.wasteType : '—');
 
-  const addressText = typeof itemSrc?.address === 'object'
-    ? (itemSrc.address?.fullAddress || (demo ? FALLBACK.address : '—'))
-    : (itemSrc?.address || (demo ? FALLBACK.address : '—'));
+  const addressText = typeof src?.address === 'object'
+    ? (src.address?.fullAddress || (demo ? FALLBACK.address : '—'))
+    : (src?.address || (demo ? FALLBACK.address : '—'));
 
   const booking = {
     id: shortId,
-    status: itemSrc?.status || (demo ? FALLBACK.status : ''),
+    status: src?.status || (demo ? FALLBACK.status : ''),
     address: addressText,
     wasteType,
     estCoins: bookingCoins(fullBooking) ?? bookingCoins(passed),
-    boosted: bookingBoost(fullBooking ? { ...passed, ...fullBooking } : passed),
+    boosted: bookingBoost(src),
     // Real agent only — never the mock, or a booking cancelled before assignment
     // would show a fake "Ravi Kumar".
-    agent: agentData || passed?.agent || null,
-    specialInstruction: passed?.specialInstruction || null,
-    agentLocation: agentData?.location || passed?.agent?.location || FALLBACK.agentLocation,
-    userLocation: passed?.address?.location?.coordinates
-      ? { latitude: passed.address.location.coordinates[1], longitude: passed.address.location.coordinates[0] }
+    agent: agentData || src?.agent || null,
+    specialInstruction: src?.specialInstruction || null,
+    agentLocation: agentData?.location || src?.agent?.location || FALLBACK.agentLocation,
+    userLocation: src?.address?.location?.coordinates
+      ? { latitude: src.address.location.coordinates[1], longitude: src.address.location.coordinates[0] }
       : FALLBACK.userLocation,
   };
+
+  const cancelNote = systemCancelNote(src);
 
   const region = {
     latitude: (booking.agentLocation.latitude + booking.userLocation.latitude) / 2,
@@ -104,6 +114,18 @@ export function BookingDetailsScreen({ navigation, route }: any) {
         </View>
       </SafeAreaView>
 
+      {waiting ? (
+        <View style={styles.loadingBox}>
+          {loadFailed ? (
+            <Text style={styles.loadingText}>Could not load this booking. Please check your connection and try again.</Text>
+          ) : (
+            <>
+              <ActivityIndicator size="large" color="#15803d" />
+              <Text style={styles.loadingText}>Loading booking...</Text>
+            </>
+          )}
+        </View>
+      ) : (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         {/* Booking ID */}
         <View style={styles.card}>
@@ -117,6 +139,7 @@ export function BookingDetailsScreen({ navigation, route }: any) {
               <Text style={styles.statusText}>{booking.status ? bookingStatusLabel(booking.status, booking) : '—'}</Text>
             </View>
           </View>
+          {!!cancelNote && <Text style={styles.cancelNote}>{cancelNote}</Text>}
 
           {/* Address */}
           <View style={styles.detailRow}>
@@ -195,7 +218,7 @@ export function BookingDetailsScreen({ navigation, route }: any) {
               </View>
               <TouchableOpacity
                 style={styles.callBtn}
-                onPress={() => booking.agent?.phone && Linking.openURL(`tel:${booking.agent.phone}`)}
+                onPress={() => callPhone(agentPhone(booking.agent), 'your agent')}
               >
                 <Phone size={18} color="#15803d" />
               </TouchableOpacity>
@@ -208,7 +231,7 @@ export function BookingDetailsScreen({ navigation, route }: any) {
         )}
 
         {/* Live Location — only shown for active/in-progress bookings */}
-        {booking.status !== 'COMPLETED' && booking.status !== 'CANCELLED' && passed?.agent?.location ? (
+        {booking.status !== 'COMPLETED' && booking.status !== 'CANCELLED' && src?.agent?.location ? (
           <>
             <View style={styles.liveSectionHeader}>
               <Text style={styles.sectionTitle}>Live Location</Text>
@@ -244,7 +267,7 @@ export function BookingDetailsScreen({ navigation, route }: any) {
             >
               <Navigation size={16} color="white" />
               <Text style={styles.trackBtnText}>
-                {passed?.status === 'COMPLETED' ? 'View booking progress' : 'View live tracking'}
+                {booking.status === 'COMPLETED' ? 'View booking progress' : 'View live tracking'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -252,6 +275,7 @@ export function BookingDetailsScreen({ navigation, route }: any) {
 
         <View style={{ height: 32 }} />
       </ScrollView>
+      )}
     </View>
   );
 }
@@ -259,6 +283,8 @@ export function BookingDetailsScreen({ navigation, route }: any) {
 const useStyles = makeStyles((c) => ({
   container: { flex: 1, backgroundColor: c.bg },
   scrollContent: { maxWidth: 680, width: '100%', alignSelf: 'center' },
+  loadingBox: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 32 },
+  loadingText: { color: c.textMuted, fontSize: 14, fontWeight: '600', textAlign: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
   backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', elevation: 2, shadowColor: c.shadow, shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } },
   headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '800', color: c.text },
@@ -272,6 +298,7 @@ const useStyles = makeStyles((c) => ({
   statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#fef9c3', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20 },
   statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#ca8a04' },
   statusText: { fontSize: 10, fontWeight: '800', color: '#ca8a04' },
+  cancelNote: { fontSize: 13, fontWeight: '600', color: '#dc2626', backgroundColor: '#fef2f2', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginTop: -6, marginBottom: 14, overflow: 'hidden' },
 
   detailRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 12 },
   detailIconBg: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 2 },

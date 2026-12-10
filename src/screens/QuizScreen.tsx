@@ -116,6 +116,9 @@ export function QuizScreen({ navigation }: any) {
   const styles = useStyles();
   const { colors } = useTheme();
   const { addNotification } = useNotifications();
+  // "Home" means the Home tab, even when the quiz was opened from another flow
+  // (e.g. the deactivate survey); the X still goes back to wherever it came from.
+  const goHome = () => navigation.navigate('App', { screen: 'Dashboard' });
   const [screenState, setScreenState] = useState<ScreenState>('init');
   const [isLocked, setIsLocked] = useState(false);
   const [isFetching, setIsFetching] = useState(false);
@@ -504,7 +507,7 @@ export function QuizScreen({ navigation }: any) {
             </View>
           </View>
 
-          <TouchableOpacity style={styles.homeBtn} onPress={() => navigation.navigate('App')} activeOpacity={0.85}>
+          <TouchableOpacity style={styles.homeBtn} onPress={goHome} activeOpacity={0.85}>
             <Text style={styles.homeBtnText}>Go to home</Text>
             <ArrowRight size={18} color="#b45309" />
           </TouchableOpacity>
@@ -549,7 +552,7 @@ export function QuizScreen({ navigation }: any) {
             <View style={styles.lockedBox}>
               <Text style={styles.lockedTitle}>Already played today!</Text>
               <Text style={styles.lockedSub}>Next quiz unlocks at 12:00 AM</Text>
-              <TouchableOpacity style={styles.outlineBtn} onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('App')}>
+              <TouchableOpacity style={styles.outlineBtn} onPress={goHome}>
                 <Text style={styles.outlineBtnText}>Back to home</Text>
               </TouchableOpacity>
             </View>
