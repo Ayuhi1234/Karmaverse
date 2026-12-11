@@ -193,7 +193,7 @@ export function DashboardScreen({ navigation, route }: any) {
           (navigation.getParent() ?? navigation).reset({ index: 0, routes: [{ name: 'Login', params: { verifyPhone: true } }] });
           return;
         }
-      if (prof.name) { const first = prof.name.trim().split(/\s+/)[0]; setUserName(first.charAt(0).toUpperCase() + first.slice(1).toLowerCase()); }
+      if (prof.name) setUserName(prof.name.trim().split(/\s+/)[0]);
       setBalance(prof.karmaCoins || prof.coins || 0);
       loadPickupStreak().then(({ streak: s, activeToday }) => {
         setStreak(s);
@@ -312,7 +312,7 @@ export function DashboardScreen({ navigation, route }: any) {
             {/* Left: Greeting + Balance */}
             <View style={z.heroLeft}>
               <Text style={z.heroGreet}>{diwali ? <DiwaliShimmerText text="Happy Diwali" /> : kids ? <KidsShimmerText text="Happy Children's Day" /> : getGreeting()},</Text>
-              <Text style={[z.heroName, isMobile && { fontSize: 20 }]}>{userName ? `${userName} 👋` : '...'}</Text>
+              <Text style={[z.heroName, isMobile && { fontSize: 20 }]} numberOfLines={1}>{userName ? `${userName} 👋` : '...'}</Text>
               <View style={[z.heroBalance, diwali && { gap: 28 }]}>
                 <View style={z.heroCoinGlow}>
                   {diwali && <DiwaliCoinRangoli size={isMobile ? 84 : 100} />}
@@ -488,7 +488,7 @@ export function DashboardScreen({ navigation, route }: any) {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   {quizPlayedToday === false && <QuizLiveChip />}
                   <View style={z.streakChip}>
-                    <Flame size={12} color="#fb923c" />
+                    <Trophy size={12} color="#e9d5ff" />
                     <Text style={z.streakChipText}>{quizStreak} streak</Text>
                   </View>
                   <ArrowRight size={20} color="rgba(255,255,255,0.4)" />
@@ -771,7 +771,7 @@ const useStyles = makeStyles((c) => ({
   actionCardCTA: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   actionCardCTAText: { color: '#4ade80', fontWeight: '800', fontSize: 14 },
   streakChip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
-  streakChipText: { color: '#fbbf24', fontSize: 12, fontWeight: '700' },
+  streakChipText: { color: '#e9d5ff', fontSize: 12, fontWeight: '700' },
   liveChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(239,68,68,0.18)', borderWidth: 1, borderColor: 'rgba(248,113,113,0.5)', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4 },
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#f87171' },
   liveChipText: { color: '#fecaca', fontSize: 12, fontWeight: '800' },

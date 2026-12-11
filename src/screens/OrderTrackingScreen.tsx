@@ -19,6 +19,7 @@ import { TrackingMap } from '../components/shared/TrackingMap';
 import { useTheme, makeStyles } from '../theme';
 import { festivePlainHeader } from '../theme/festival';
 import { FestiveHeaderDecor } from '../components/festive/Festival';
+import { formatNumber } from '../utils/numberFormat';
 
 const { height } = Dimensions.get('window');
 
@@ -489,7 +490,7 @@ export function OrderTrackingScreen({ route, navigation }: any) {
           </View>
           <View style={styles.statDivider} />
           <View style={styles.statItem}>
-            <Text style={styles.statValue}>{Number(earnedCoins ?? estimatedCoins).toLocaleString('en-IN')} KC</Text>
+            <Text style={styles.statValue}>{formatNumber(Number(earnedCoins ?? estimatedCoins))} KC</Text>
             <Text style={styles.statLabel}>{earnedCoins !== null ? 'Coins earned' : bookingBoost(booking) > 1 ? `Est. coins · ${bookingBoost(booking)}X` : 'Est. coins'}</Text>
           </View>
         </View>
