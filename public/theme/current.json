@@ -12,7 +12,7 @@
   "themes": [
     {
       "id": "christmas-2026",
-      "enabled": false,
+      "enabled": true,
       "name": "Christmas",
       "start": "2026-12-16",
       "end": "2026-12-26",
@@ -64,7 +64,7 @@
     },
     {
       "id": "new-year-2027",
-      "enabled": false,
+      "enabled": true,
       "name": "New Year",
       "start": "2026-12-26",
       "end": "2027-01-04",
