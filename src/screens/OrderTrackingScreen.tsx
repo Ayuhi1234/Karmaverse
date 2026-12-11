@@ -20,6 +20,7 @@ import { useTheme, makeStyles } from '../theme';
 import { festivePlainHeader } from '../theme/festival';
 import { FestiveHeaderDecor } from '../components/festive/Festival';
 import { formatNumber } from '../utils/numberFormat';
+import { emailSupport } from '../utils/support';
 
 const { height } = Dimensions.get('window');
 
@@ -163,7 +164,7 @@ export function OrderTrackingScreen({ route, navigation }: any) {
       'Need help?',
       'Our support team is here for you — reach us and we’ll sort it out.',
       [
-        { text: 'Email us', onPress: () => Linking.openURL('mailto:info@0waste.co.in') },
+        { text: 'Email us', onPress: emailSupport },
         { text: 'Call us', onPress: () => Linking.openURL('tel:+917093198828') },
         { text: 'Close', style: 'cancel' },
       ]

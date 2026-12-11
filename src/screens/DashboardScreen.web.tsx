@@ -312,7 +312,10 @@ export function DashboardScreen({ navigation, route }: any) {
             {/* Left: Greeting + Balance */}
             <View style={z.heroLeft}>
               <Text style={z.heroGreet}>{diwali ? <DiwaliShimmerText text="Happy Diwali" /> : kids ? <KidsShimmerText text="Happy Children's Day" /> : getGreeting()},</Text>
-              <Text style={[z.heroName, isMobile && { fontSize: 20 }]} numberOfLines={1}>{userName ? `${userName} 👋` : '...'}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}>
+                <Text style={[z.heroName, { marginBottom: 0, flexShrink: 1 }, isMobile && { fontSize: 20 }]} numberOfLines={1}>{userName || '...'}</Text>
+                {!!userName && <Text style={[z.heroName, { marginBottom: 0 }, isMobile && { fontSize: 20 }]}> 👋</Text>}
+              </View>
               <View style={[z.heroBalance, diwali && { gap: 28 }]}>
                 <View style={z.heroCoinGlow}>
                   {diwali && <DiwaliCoinRangoli size={isMobile ? 84 : 100} />}
