@@ -8,7 +8,7 @@ import { Bell, ChevronRight, Truck, Camera, Clock, Users, Package, Flame, Gamepa
 import { useTheme, makeStyles } from '../theme';
 import { bookingCoins, formatBookingCoins } from '../utils/bookingCoins';
 import { KarmaCoin } from '../components/shared/KarmaCoin';
-import { VerifyEmailBanner } from '../components/shared/VerifyEmailBanner';
+import { CompleteProfileBanner, profileGaps, ProfileGaps } from '../components/shared/CompleteProfileBanner';
 import { NotificationPanel } from '../components/shared/NotificationPanel';
 import NotificationPermissionBanner from '../components/shared/NotificationPermissionBanner';
 import NotificationPrimerModal from '../components/shared/NotificationPrimerModal';
@@ -179,7 +179,8 @@ export function DashboardScreen({ navigation, route }: any) {
   const [avatarId, setAvatarId] = useState<string | null>(null);
   const [balance, setBalance] = useState(0);
   // P-04 (7.3): the "Verify your email" banner needs the email and whether it is verified
-  const [emailInfo, setEmailInfo] = useState<{ email?: string; isEmailVerified?: boolean }>({});
+  // KAR-899: what the "Complete your profile" banner needs; null until the profile is loaded
+  const [profileInfo, setProfileInfo] = useState<ProfileGaps | null>(null);
   const [streak, setStreak] = useState(0);
   const [quizStreak, setQuizStreak] = useState(0);
   const [isOffline, setIsOffline] = useState(false);
@@ -331,7 +332,7 @@ export function DashboardScreen({ navigation, route }: any) {
         setUserGender(profileData.demographics?.gender || profileData.gender || null);
         setAvatarId(await resolveAvatar(profileData, profileService.updateAvatar));
         setBalance(profileData.karmaCoins || profileData.coins || 0);
-        setEmailInfo({ email: profileData.email, isEmailVerified: profileData.isEmailVerified });
+        setProfileInfo(profileGaps(profileData));
 
         if (ordersData && Array.isArray(ordersData)) {
           const formattedOrders = ordersData.slice(0, 2).map((order: any) => {
@@ -580,11 +581,10 @@ export function DashboardScreen({ navigation, route }: any) {
         </View>
       )}
 
-      {/* P-04 (7.3): only when the profile says the email is not verified */}
-      <VerifyEmailBanner
-        email={emailInfo.email}
-        isEmailVerified={emailInfo.isEmailVerified}
-        onVerified={() => setEmailInfo((e) => ({ ...e, isEmailVerified: true }))}
+      {/* KAR-899: only when the email is unverified, or there is no phone or password */}
+      <CompleteProfileBanner
+        profile={profileInfo}
+        onChange={(p) => setProfileInfo(profileGaps(p))}
         containerStyle={styles.section}
       />
 
