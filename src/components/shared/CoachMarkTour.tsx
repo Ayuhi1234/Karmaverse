@@ -7,7 +7,7 @@ import { useTheme, makeStyles } from '../../theme';
 // the tab bar, at a window rect computed on demand (getRect).
 export type CoachMarkStep = {
   targetRef?: RefObject<View | null>;
-  getRect?: () => Rect;
+  getRect?: (area: { width: number; height: number }) => Rect;
   title: string;
   body: string;
 };
@@ -27,6 +27,7 @@ const RADIUS = 16;
 const CARD_GAP = 14;
 const CARD_MARGIN = 16;
 const ARROW = 14;
+const CARD_MAX_W = 440;
 
 // Full-screen dim with a rounded-rect hole cut out around the target (even-odd fill).
 function holePath(screenW: number, screenH: number, r: Rect) {
@@ -44,21 +45,22 @@ function holePath(screenW: number, screenH: number, r: Rect) {
   );
 }
 
+// Position from the top-left of the screen (pageX/pageY). The tour is a Modal, which on
+// Android is a separate window; measureInWindow counts each window from a different top
+// with edge-to-edge on, so the spotlight sat a status-bar height off its target.
 function measureView(node: View | null | undefined): Promise<Rect | null> {
   return new Promise((resolve) => {
     if (!node) return resolve(null);
-    node.measureInWindow((x, y, width, height) => {
-      resolve(width > 0 && height > 0 ? { x, y, width, height } : null);
+    node.measure((_x, _y, width, height, pageX, pageY) => {
+      resolve(width > 0 && height > 0 && Number.isFinite(pageX) && Number.isFinite(pageY) ? { x: pageX, y: pageY, width, height } : null);
     });
   });
 }
 
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
-// Where this overlay's own top-left sits in measureInWindow coordinates. On Android
-// measureInWindow leaves out the status bar while this modal (statusBarTranslucent)
-// starts at the very top of the screen, so the overlay reads as -statusBarHeight;
-// on iOS it is 0. Subtracting it puts the spotlight exactly over the target.
+// Where this overlay's own top-left sits, measured the same way (normally 0, 0).
+// Subtracting it puts the spotlight exactly over the target.
 async function overlayOrigin(root: RefObject<View | null>): Promise<{ x: number; y: number }> {
   for (let i = 0; i < 10; i++) {
     const r = await measureView(root.current);
@@ -68,8 +70,8 @@ async function overlayOrigin(root: RefObject<View | null>): Promise<{ x: number;
   return { x: 0, y: 0 };
 }
 
-async function measure(step: CoachMarkStep, root: RefObject<View | null>): Promise<Rect | null> {
-  if (step.getRect) return step.getRect();
+async function measure(step: CoachMarkStep, root: RefObject<View | null>, area: { width: number; height: number }): Promise<Rect | null> {
+  if (step.getRect) return step.getRect(area);
   const [r, origin] = await Promise.all([measureView(step.targetRef?.current), overlayOrigin(root)]);
   return r ? { ...r, x: r.x - origin.x, y: r.y - origin.y } : null;
 }
@@ -77,7 +79,14 @@ async function measure(step: CoachMarkStep, root: RefObject<View | null>): Promi
 export function CoachMarkTour({ visible, steps, onBeforeStep, onFinish }: Props) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { width: screenW, height: screenH } = useWindowDimensions();
+  const win = useWindowDimensions();
+  // The overlay's own size: with the status and navigation bars translucent it covers the
+  // whole screen, which can be taller than the window size on Android.
+  const [area, setArea] = useState({ width: 0, height: 0 });
+  const screenW = area.width || win.width;
+  const screenH = area.height || win.height;
+  const areaRef = useRef({ width: 0, height: 0 });
+  areaRef.current = { width: screenW, height: screenH };
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState<Rect | null>(null);
   const [cardH, setCardH] = useState(0);
@@ -95,7 +104,7 @@ export function CoachMarkTour({ visible, steps, onBeforeStep, onFinish }: Props)
     setRect(null);
     (async () => {
       await onBeforeStep?.(index);
-      const r = await measure(steps[index], rootRef);
+      const r = await measure(steps[index], rootRef, areaRef.current);
       if (!active) return;
       if (!r) {
         // Target isn't on screen (e.g. hidden for this user) — skip it.
@@ -105,6 +114,19 @@ export function CoachMarkTour({ visible, steps, onBeforeStep, onFinish }: Props)
       }
       setRect(r);
       Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: Platform.OS !== 'web' }).start();
+      // Right after login, Home is still loading (orders, banners, images) and the
+      // scroll may still be settling, so the target moves after this first
+      // measurement. Keep following it while the step is shown.
+      while (active) {
+        await new Promise((res) => setTimeout(res, 250));
+        if (!active) return;
+        const next = await measure(steps[index], rootRef, areaRef.current);
+        if (!active || !next) continue;
+        setRect((prev) => (prev
+          && Math.abs(prev.x - next.x) < 1 && Math.abs(prev.y - next.y) < 1
+          && Math.abs(prev.width - next.width) < 1 && Math.abs(prev.height - next.height) < 1
+          ? prev : next));
+      }
     })();
     return () => { active = false; };
   }, [visible, index]);
@@ -127,10 +149,13 @@ export function CoachMarkTour({ visible, steps, onBeforeStep, onFinish }: Props)
     cardTop = cardBelow ? below : above;
     cardTop = Math.min(Math.max(cardTop, CARD_MARGIN), screenH - cardH - CARD_MARGIN);
   }
-  // The arrow on the card's edge points at the middle of the highlighted target,
-  // only when the card actually sits next to it (not pushed over it by the clamp).
-  const cardW = screenW - CARD_MARGIN * 2;
-  const arrowLeft = rect ? Math.min(Math.max(rect.x + rect.width / 2 - CARD_MARGIN - ARROW / 2, RADIUS), cardW - RADIUS - ARROW) : 0;
+  // Full width on phones; on wider screens the card keeps a readable width and sits
+  // under (or over) the middle of the target. The arrow points at that middle, only
+  // when the card actually sits next to it (not pushed over it by the clamp).
+  const cardW = Math.min(screenW - CARD_MARGIN * 2, CARD_MAX_W);
+  const targetMid = rect ? rect.x + rect.width / 2 : screenW / 2;
+  const cardLeft = Math.min(Math.max(targetMid - cardW / 2, CARD_MARGIN), screenW - CARD_MARGIN - cardW);
+  const arrowLeft = Math.min(Math.max(targetMid - cardLeft - ARROW / 2, RADIUS), cardW - RADIUS - ARROW);
   const showArrow = !!rect && !!cardH && (cardBelow
     ? cardTop >= rect.y + rect.height + PAD
     : cardTop + cardH <= rect.y - PAD);
@@ -138,8 +163,14 @@ export function CoachMarkTour({ visible, steps, onBeforeStep, onFinish }: Props)
   return (
     // Skip (or the Android back button) ends the tour for good, like finishing it.
     // The full-screen layer swallows taps, so nothing behind it can be pressed.
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={skip}>
-      <View ref={rootRef} collapsable={false} style={styles.root} onStartShouldSetResponder={() => true}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={skip}>
+      <View
+        ref={rootRef}
+        collapsable={false}
+        style={styles.root}
+        onStartShouldSetResponder={() => true}
+        onLayout={(e) => { const { width, height } = e.nativeEvent.layout; setArea((a) => (a.width === width && a.height === height ? a : { width, height })); }}
+      >
         {rect ? (
           <Svg width={screenW} height={screenH} style={styles.fill} pointerEvents="none">
             <Path d={holePath(screenW, screenH, rect)} fill={colors.overlay} fillRule="evenodd" />
@@ -150,7 +181,7 @@ export function CoachMarkTour({ visible, steps, onBeforeStep, onFinish }: Props)
 
         {rect && (
           <Animated.View
-            style={[styles.card, { top: cardTop, opacity: fade }]}
+            style={[styles.card, { top: cardTop, left: cardLeft, width: cardW, opacity: fade }]}
             onLayout={(e) => setCardH(e.nativeEvent.layout.height)}
           >
             {showArrow && (
@@ -195,8 +226,6 @@ const useStyles = makeStyles((c) => ({
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   card: {
     position: 'absolute',
-    left: CARD_MARGIN,
-    right: CARD_MARGIN,
     backgroundColor: c.surface,
     borderRadius: 18,
     padding: 18,

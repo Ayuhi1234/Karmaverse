@@ -19,6 +19,8 @@ import { getLocalDateStr } from '../utils/quizDate';
 import { showRedeemInfoOnce, useRedeemNotice } from '../utils/redeemInfo';
 import { CarbonImpactCard } from '../components/carbon/CarbonImpactCard';
 import { CARBON_API_READY } from '../services/carbon';
+import { CoachMarkTour, CoachMarkStep } from '../components/shared/CoachMarkTour';
+import { hasSeenTour, markTourSeen } from '../utils/coachMarks';
 import { getStableUserSuffix } from '../utils/userId';
 import { loadQuizDays, QuizDays } from '../utils/quizHistory';
 import { isLaunchDay } from '../utils/launchDay';
@@ -130,6 +132,10 @@ function QuizLiveChip() {
   );
 }
 
+// Height of the site's navigation bar (TabNavigator.web): along the top on wide
+// screens, along the bottom below 768 px.
+const NAV_HEIGHT = 64;
+
 export function DashboardScreen({ navigation, route }: any) {
   const z = useStyles();
   const { colors, isDark, festival } = useTheme();
@@ -170,6 +176,61 @@ export function DashboardScreen({ navigation, route }: any) {
   const [showDiwaliGreeting, setShowDiwaliGreeting] = useState(false);
   const [showKidsGreeting, setShowKidsGreeting] = useState(false);
   const [shownBalance, balanceBurst] = useDiwaliCountUp(balance, diwali);
+
+  // First-visit tour, the same four steps as the app (KAR-1077). 'pending' waits for the
+  // launch-day popup to close; the redeem info popup waits until the tour is done.
+  const [tourState, setTourState] = useState<'checking' | 'pending' | 'running' | 'done'>('checking');
+  const scrollRef = useRef<ScrollView>(null);
+  const balanceRef = useRef<View>(null);
+  const pickupRef = useRef<View>(null);
+  const quizRef = useRef<View>(null);
+  const tourSteps: CoachMarkStep[] = [
+    {
+      targetRef: pickupRef,
+      title: 'Schedule a pickup',
+      body: 'Choose your recyclables and a time slot. A pickup partner collects them from your address, and you earn coins for every kg.',
+    },
+    {
+      targetRef: balanceRef,
+      title: 'Your KarmaCoins XP',
+      body: 'Every pickup and daily quiz adds coins here. Tap Wallet to see your history and redeem coins for cash (10 XP = ₹1).',
+    },
+    {
+      targetRef: quizRef,
+      title: 'Daily eco-quiz',
+      body: 'Answer 3 quick questions each day to earn bonus coins and grow your quiz streak.',
+    },
+    {
+      getRect: (area) => (area.width < 768
+        ? { x: 0, y: area.height - NAV_HEIGHT, width: area.width, height: NAV_HEIGHT }
+        : { x: 0, y: 0, width: area.width, height: NAV_HEIGHT }),
+      title: 'Move around the app',
+      body: 'Use these tabs to switch between Home, Orders, Wallet and Store. You can watch this tour again from Profile.',
+    },
+  ];
+  const scrollToStep = async (index: number) => {
+    const node: any = tourSteps[index].targetRef?.current;
+    if (!node?.scrollIntoView) return;
+    node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    await new Promise((r) => setTimeout(r, 450));
+  };
+  const finishTour = async () => {
+    setTourState('done');
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+    await markTourSeen('dashboard');
+    const token = await getToken();
+    showRedeemInfoOnce(`firstHomeRedeemInfo_${getStableUserSuffix(token)}`);
+  };
+
+  // Profile > App tour opens Home with replayTour set, to watch the tour again.
+  useEffect(() => {
+    if (!route?.params?.replayTour) return;
+    const t = setTimeout(() => {
+      setTourState('running');
+      navigation.setParams({ replayTour: undefined });
+    }, 600);
+    return () => clearTimeout(t);
+  }, [route?.params?.replayTour]);
 
   // New signup arriving straight from the Welcome Celebration scratch card —
   // show the "coins added" banner once, then clear the param so it doesn't
@@ -240,9 +301,23 @@ export function DashboardScreen({ navigation, route }: any) {
     (async () => {
       // Home redirects a user without a verified phone to the OTP page; don't start
       // its pop-ups (redeem info, tour, greetings) over that page.
-      if ((await profileService.getProfile().catch(() => null))?.isPhoneVerified === false) return;
+      const prof = await profileService.getProfile().catch(() => null);
+      if (prof?.isPhoneVerified === false) return;
       const token = await getToken();
       const sfx = getStableUserSuffix(token);
+      // A first visit gets the tour; the redeem info popup follows it (finishTour).
+      if (!(await hasSeenTour('dashboard', prof?.seenTours))) {
+        const launchKey = `launchDayConfettiSeen_${sfx}`;
+        if (isLaunchDay() && (await AsyncStorage.getItem(launchKey)) !== getLocalDateStr()) {
+          await AsyncStorage.setItem(launchKey, getLocalDateStr());
+          setShowLaunchPopup(true);
+          setTourState('pending');
+        } else {
+          setTimeout(() => setTourState('running'), 900);
+        }
+        return;
+      }
+      setTourState('done');
       // A first-ever visit already gets the redeem info popup; the Diwali greeting
       // waits for the next visit rather than stacking on top of it.
       const returning = !!(await AsyncStorage.getItem(`firstHomeRedeemInfo_${sfx}`));
@@ -286,7 +361,7 @@ export function DashboardScreen({ navigation, route }: any) {
     {diwali && <DiwaliBackdrop dark={isDark} />}
     {kids && <KidsBackdrop dark={isDark} />}
     {!diwali && !kids && <FestiveBackdrop />}
-    <ScrollView style={[z.root, festive && { backgroundColor: 'transparent' }]} showsVerticalScrollIndicator={false}>
+    <ScrollView ref={scrollRef} style={[z.root, festive && { backgroundColor: 'transparent' }]} showsVerticalScrollIndicator={false}>
 
       {/* ════════ HERO ════════ */}
       <LinearGradient colors={festiveHeaderColors(['#052e16', '#064e3b', '#0f766e'])} style={[z.hero, festiveEdge(), diwali && { paddingTop: 44, paddingBottom: 76 }, kids && { paddingTop: 44, paddingBottom: isMobile ? 150 : 130 }]}>
@@ -316,7 +391,7 @@ export function DashboardScreen({ navigation, route }: any) {
                 <Text style={[z.heroName, { marginBottom: 0, flexShrink: 1 }, isMobile && { fontSize: 20 }]} numberOfLines={1}>{userName || '...'}</Text>
                 {!!userName && <Text style={[z.heroName, { marginBottom: 0 }, isMobile && { fontSize: 20 }]}> 👋</Text>}
               </View>
-              <View style={[z.heroBalance, diwali && { gap: 28 }]}>
+              <View ref={balanceRef} style={[z.heroBalance, diwali && { gap: 28 }]}>
                 <View style={z.heroCoinGlow}>
                   {diwali && <DiwaliCoinRangoli size={isMobile ? 84 : 100} />}
                   <KarmaCoin size={isMobile ? 52 : 64} glow animated />
@@ -460,7 +535,7 @@ export function DashboardScreen({ navigation, route }: any) {
       <View style={[z.container, { marginTop: 24, paddingHorizontal: pad }]}>
         <View style={[z.actionPair, isMobile && { flexDirection: 'column' }]}>
           {/* Schedule Pickup */}
-          <TouchableOpacity style={z.actionCard} activeOpacity={0.85} onPress={() => nav('SchedulePickup')}>
+          <TouchableOpacity ref={pickupRef as any} style={z.actionCard} activeOpacity={0.85} onPress={() => nav('SchedulePickup')}>
             <LinearGradient colors={['#052e16', '#166534']} style={z.actionCardGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
               <View style={z.actionCardDecor} />
               <FestiveCardCap height={16} />
@@ -480,7 +555,7 @@ export function DashboardScreen({ navigation, route }: any) {
           </TouchableOpacity>
 
           {/* Daily Quiz */}
-          <TouchableOpacity style={z.actionCard} activeOpacity={0.85} onPress={() => nav('Quiz')}>
+          <TouchableOpacity ref={quizRef as any} style={z.actionCard} activeOpacity={0.85} onPress={() => nav('Quiz')}>
             <LinearGradient colors={['#3b0764', '#6b21a8']} style={z.actionCardGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
               <View style={[z.actionCardDecor, { backgroundColor: 'rgba(168,85,247,0.2)' }]} />
               <FestiveCardCap height={16} />
@@ -727,7 +802,15 @@ export function DashboardScreen({ navigation, route }: any) {
 
     <StreakModal visible={showStreak} onClose={() => setShowStreak(false)} streak={streak} activeToday={pickupToday} />
     <QuizCalendarModal visible={showQuizCal} onClose={() => setShowQuizCal(false)} playedDates={quizDays} unfinishedDates={quizUnfinished} streak={quizStreak} />
-    {showLaunchPopup && <LaunchDayPopup onClose={() => setShowLaunchPopup(false)} />}
+    {showLaunchPopup && (
+      <LaunchDayPopup
+        onClose={() => {
+          setShowLaunchPopup(false);
+          setTourState((s) => (s === 'pending' ? 'running' : s));
+        }}
+      />
+    )}
+    <CoachMarkTour visible={tourState === 'running'} steps={tourSteps} onBeforeStep={scrollToStep} onFinish={finishTour} />
     <FestiveScreenEffect />
     </View>
   );
