@@ -590,6 +590,19 @@ export function DashboardScreen({ navigation, route }: any) {
         </View>
       </View>
 
+      {/* ════════ IMPACT — carbon footprint entry (reuses the order card styles). Hidden until the carbon API is live. ════════ */}
+      {CARBON_API_READY && (
+        <View style={[z.container, { marginTop: 28, paddingHorizontal: pad }]}>
+          <View style={z.sectionHead}>
+            <View>
+              <Text style={z.sectionLabel}>IMPACT</Text>
+              <Text style={z.sectionTitle}>Your impact</Text>
+            </View>
+          </View>
+          <CarbonImpactCard onPress={() => nav('CarbonFootprint')} />
+        </View>
+      )}
+
       {/* ════════ REFER BANNER ════════ */}
       <View style={[z.container, { marginTop: 28, paddingHorizontal: pad }]}>
         <LinearGradient colors={['#4338ca', '#7c3aed', '#db2777']} style={[z.referBanner, isMobile && { flexDirection: 'column', gap: 16, padding: 20 }]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
@@ -604,20 +617,6 @@ export function DashboardScreen({ navigation, route }: any) {
           </TouchableOpacity>
         </LinearGradient>
       </View>
-
-
-      {/* ════════ IMPACT — carbon footprint entry (reuses the order card styles). Hidden until the carbon API is live. ════════ */}
-      {CARBON_API_READY && (
-        <View style={[z.container, { marginTop: 28, paddingHorizontal: pad }]}>
-          <View style={z.sectionHead}>
-            <View>
-              <Text style={z.sectionLabel}>IMPACT</Text>
-              <Text style={z.sectionTitle}>Your impact</Text>
-            </View>
-          </View>
-          <CarbonImpactCard onPress={() => nav('CarbonFootprint')} />
-        </View>
-      )}
 
       {/* ════════ DISCOVER FEATURES ════════ */}
       <View style={[z.container, { marginTop: 28, paddingHorizontal: pad }]}>
