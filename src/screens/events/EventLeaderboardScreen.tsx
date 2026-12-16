@@ -118,7 +118,7 @@ export function EventLeaderboardScreen({ navigation, route }: any) {
                 )}
                 <View style={styles.table} accessibilityRole="list">
                   <View style={[styles.tr, styles.th]}>
-                    <Text style={[styles.cRank, styles.thText]}>#</Text>
+                    <Text style={[styles.cRank, styles.thText, { textAlign: 'center' }]}>#</Text>
                     <Text style={[styles.cName, styles.thText]}>Participant</Text>
                     {!isPhone && <Text style={[styles.cCollege, styles.thText]}>College</Text>}
                     {!isPhone && <Text style={[styles.cCity, styles.thText]}>City</Text>}
@@ -126,16 +126,14 @@ export function EventLeaderboardScreen({ navigation, route }: any) {
                   </View>
                   {data.rows.map((r, idx) => (
                     <FadeIn key={r.rank} delay={Math.min(idx, 12) * 50} distance={10} style={[styles.tr, r.rank <= 3 && styles.top3]}>
-                      {r.rank <= 3 ? (
-                        // Ranks 1-3 wear the podium's own medal colours (gold, silver, bronze).
-                        <View style={styles.cRank} accessibilityLabel={`Rank ${r.rank}`}>
-                          <View style={[styles.rankMedal, { backgroundColor: MEDALS[r.rank - 1].bg, borderColor: MEDALS[r.rank - 1].ring }]}>
-                            <Text style={[styles.rankMedalText, { color: MEDALS[r.rank - 1].ink }]}>{r.rank}</Text>
-                          </View>
+                      {/* Every rank sits in the same badge, centred in its column, so the numbers
+                          line up (KAR-843). Ranks 1-3 wear the podium's medal colours (gold, silver,
+                          bronze); the rest are green. A badge widens into a pill for 100 and above. */}
+                      <View style={styles.cRank} accessibilityLabel={`Rank ${r.rank}`}>
+                        <View style={[styles.rankBadge, r.rank <= 3 ? { backgroundColor: MEDALS[r.rank - 1].bg, borderColor: MEDALS[r.rank - 1].ring } : styles.rankBadgeGreen]}>
+                          <Text style={[styles.rankBadgeText, { color: r.rank <= 3 ? MEDALS[r.rank - 1].ink : colors.primary }]}>{r.rank}</Text>
                         </View>
-                      ) : (
-                        <Text style={[styles.cRank, styles.rank]}>{r.rank}</Text>
-                      )}
+                      </View>
                       <View style={styles.cName}>
                         <Text style={styles.name} numberOfLines={1}>{r.name}</Text>
                         {isPhone && <Text style={styles.sub} numberOfLines={1}>{[r.college, r.city].filter(Boolean).join(' · ')}</Text>}
@@ -206,14 +204,14 @@ const useStyles = makeStyles((c) => ({
   th: { borderTopWidth: 0, backgroundColor: c.surfaceAlt, paddingVertical: 10 },
   thText: { fontSize: 11, fontWeight: '800', color: c.textMuted, letterSpacing: 0.6, textTransform: 'uppercase' },
   top3: { backgroundColor: c.primarySoft },
-  cRank: { width: 36 },
+  cRank: { width: 44, alignItems: 'center' },
   cName: { flex: 2, minWidth: 0 },
   cCollege: { flex: 2 },
   cCity: { flex: 1 },
   cPts: { width: 60, textAlign: 'right' },
-  rank: { fontSize: 15, fontWeight: '900', color: c.textMuted, fontVariant: ['tabular-nums'] },
-  rankMedal: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  rankMedalText: { fontSize: 13, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  rankBadge: { minWidth: 28, height: 28, paddingHorizontal: 6, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  rankBadgeGreen: { backgroundColor: c.primarySoft, borderColor: c.primary },
+  rankBadgeText: { fontSize: 13, fontWeight: '900', textAlign: 'center', fontVariant: ['tabular-nums'] },
   name: { fontSize: 15, fontWeight: '700', color: c.text },
   cell: { fontSize: 13, color: c.textMuted },
   pts: { fontSize: 16, fontWeight: '900', color: c.text, fontVariant: ['tabular-nums'] },
