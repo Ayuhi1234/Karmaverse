@@ -89,6 +89,7 @@ export function routeNotification(data: any, actionIdentifier?: string): void {
   const kind = String(data?.type || data?.event || data?.notificationType || '').toUpperCase();
   const status = String(data?.status || data?.bookingStatus || '').toUpperCase();
   const target = data?.screen || data?.route;
+  const withdrawalId = data?.withdrawalId || data?.redeemId || data?.redeemRequestId;
   const openTracking = () => nav.navigate('OrderTracking', { bookingId: String(bookingId) });
   const openDetails = () => nav.navigate('BookingDetails', { booking });
   const openOrders = () => nav.navigate('App', { screen: 'Orders', params: { tab: 'History' } });
@@ -121,6 +122,15 @@ export function routeNotification(data: any, actionIdentifier?: string): void {
   if (stage === 'cancelled') { openOrders(); return; }
   if (booking && stage === 'progress') { openTracking(); return; }
   if (booking && stage === 'completed') { openDetails(); return; }
+
+  // ── Withdrawals: money on its way, paid, failed or sent back → that withdrawal. A saved
+  //    account that finished its check → the withdraw screen, which lists it. ──
+  if (/^WITHDRAWAL_/.test(kind) || target === 'Withdrawal') {
+    if (withdrawalId) nav.navigate('Withdrawal', { id: String(withdrawalId) });
+    else nav.navigate('RedeemHistory');
+    return;
+  }
+  if (/^PAYOUT_METHOD_/.test(kind)) { nav.navigate('Redeem'); return; }
 
   // ── Everything else (engagement / marketing, payouts, alerts). Route by the
   //    explicit target the backend set, then by the type. ──
