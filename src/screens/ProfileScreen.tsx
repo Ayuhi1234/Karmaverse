@@ -221,6 +221,8 @@ export function ProfileScreen({ navigation, route }: any) {
   const ownerTokenAt = useRef(0);
   const [emailFlowCode, setEmailFlowCode] = useState('');
   const [emailFlowError, setEmailFlowError] = useState('');
+  // KAR-1191: the email format message under the Email box (checked before any password step)
+  const [emailFormatError, setEmailFormatError] = useState('');
   const [emailFlowNote, setEmailFlowNote] = useState('');
   const [emailFlowWait, setEmailFlowWait] = useState(0);
   const [emailFlowBusy, setEmailFlowBusy] = useState(false);
@@ -601,6 +603,7 @@ export function ProfileScreen({ navigation, route }: any) {
   const openEditModal = () => {
     setEditForm({ ...userProfile });
     setEditError('');
+    setEmailFormatError('');
     setFlowStep('form');
     setModalVisible(true);
   };
@@ -794,8 +797,9 @@ export function ProfileScreen({ navigation, route }: any) {
       setEditError('Please enter a valid 10-digit mobile number.');
       return;
     }
+    // KAR-1191: shown under the email box (gmail.c is refused, gmail.co is allowed)
     if (emailChanged && !isValidEmail(editForm.email)) {
-      setEditError('Please enter a valid email address, like name@gmail.com.');
+      setEmailFormatError('Please enter a valid email address, like name@gmail.com.');
       return;
     }
     if (emailChanged) {
@@ -1552,12 +1556,17 @@ export function ProfileScreen({ navigation, route }: any) {
                     <TextInput 
                       style={styles.input} 
                       value={editForm.email} 
-                      onChangeText={(t) => setEditForm({...editForm, email: t})}
+                      onChangeText={(t) => { setEditForm({...editForm, email: t}); setEmailFormatError(''); }}
+                      onBlur={() => {
+                        const e = (editForm.email || '').trim();
+                        if (e && editForm.email !== userProfile?.email && !isValidEmail(e)) setEmailFormatError('Please enter a valid email address, like name@gmail.com.');
+                      }}
                       keyboardType="email-address"
                       autoCapitalize="none"
                       autoCorrect={false}
                     />
                   </View>
+                  {!!emailFormatError && <Text style={styles.fieldError}>{emailFormatError}</Text>}
                 </View>
 
                 {!!editError && <Text style={[styles.fieldError, { textAlign: 'center', marginBottom: 10 }]}>{editError}</Text>}
