@@ -23,6 +23,8 @@ import { NewsCard } from '../components/shared/NewsCard';
 import { NEWSLETTERS } from '../data/newsletters';
 import { NewsletterStrip } from '../components/shared/NewsletterCard';
 import { NEWS } from '../data/news';
+import { TESTIMONIALS } from '../data/testimonials';
+import { Testimonials } from '../components/shared/Testimonials';
 import { LaunchConfetti } from '../components/shared/LaunchConfetti';
 import { CoinShower } from '../components/shared/CoinShower';
 import { EarlyBirdPopup } from '../components/shared/EarlyBirdPopup';
@@ -648,6 +650,8 @@ export function SplashScreen({ navigation, route }: any) {
             </View>
           </View>
         </View>
+
+        <Testimonials items={TESTIMONIALS} isMobile={isMobile} />
 
         {/* ── LATEST NEWS ── */}
         {NEWS.length > 0 && (
