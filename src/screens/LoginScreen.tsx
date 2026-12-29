@@ -1143,7 +1143,7 @@ export function LoginScreen({ navigation, route }: any) {
   // new address straight away (the 90 s wait is per address).
   const handleChangeSignupEmail = async () => {
     const next = emailDraft.trim();
-    if (EMOJI_REGEX.test(next) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next)) {
+    if (EMOJI_REGEX.test(next) || !isValidEmail(next)) {
       setEmailCodeError('Please enter a valid email address.');
       return;
     }
