@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Modal, Animated, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Truck, Gamepad2, Coins, ChevronRight, Package, Users, Gift, BookOpen, Star, Flame, ArrowRight, Zap, Sparkles, Trophy, Calendar, X, CheckCircle2, BadgeCheck, ShieldCheck, Leaf, Snowflake } from 'lucide-react-native';
+import { Truck, Gamepad2, Coins, ChevronRight, Package, Users, Gift, BookOpen, Star, Flame, ArrowRight, Zap, Sparkles, Trophy, Calendar, X, CheckCircle2, BadgeCheck, ShieldCheck, Leaf } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getToken } from '../utils/tokenStore';
 import { KarmaCoin } from '../components/shared/KarmaCoin';
 import { WebFooter } from '../components/shared/WebFooter';
 import { LaunchDayPopup } from '../components/shared/LaunchDayPopup';
+import { StreakFreezeBanner } from '../components/shared/StreakFreezeBanner';
 import { StreakModal } from '../components/shared/StreakModal';
 import { QuizCalendarModal } from '../components/shared/QuizCalendarModal';
 import { profileService } from '../services/profile';
@@ -159,6 +160,7 @@ export function DashboardScreen({ navigation, route }: any) {
   // A booking event over the socket (agent assigned, picked up…) updates the recent orders.
   useEffect(() => { if (latestUpdate) refreshRef.current(); }, [latestUpdate]);
   const [rewardStreak, setRewardStreak] = useState<StreakStatus | null>(null);
+  const [rewardCoins, setRewardCoins] = useState<number | null>(null); // null until known
   const [quizUnfinished, setQuizUnfinished] = useState<string[]>([]);
   const [quizStreak, setQuizStreak] = useState(0);
   const [quizPlayedToday, setQuizPlayedToday] = useState<boolean | null>(null);
@@ -254,6 +256,7 @@ export function DashboardScreen({ navigation, route }: any) {
           (navigation.getParent() ?? navigation).reset({ index: 0, routes: [{ name: 'Login', params: { verifyPhone: true } }] });
           return;
         }
+      setRewardCoins(prof.rewardCoins ?? null);
       if (prof.name) setUserName(prof.name.trim().split(/\s+/)[0]);
       setBalance(prof.karmaCoins || prof.coins || 0);
       loadPickupStreak().then(({ streak: s, activeToday }) => {
@@ -279,7 +282,7 @@ export function DashboardScreen({ navigation, route }: any) {
       showQuiz(await loadQuizDays(sfx, false));
       loadQuizDays(sfx).then(showQuiz).catch(() => {});
 
-      // Reward streak: sets the tier and rate; Home only uses it for the freeze prompt.
+      // Reward streak: sets the league and rate; Home only uses it for the freeze prompt.
       setRewardStreak(await streakService.getStatus().catch(() => null));
     };
     const refresh = () => { load(); loadQuiz(); };
@@ -473,17 +476,11 @@ export function DashboardScreen({ navigation, route }: any) {
       {/* A missed day can be frozen only today; doing a quiz, pickup or referral first restarts the streak. */}
       {rewardStreak?.freezeAvailable && (
         <View style={[z.container, { marginTop: 20, paddingHorizontal: pad }]}>
-          <TouchableOpacity activeOpacity={0.9} onPress={() => nav('Wallet')} style={z.freezeBanner} accessibilityRole="button">
-            <Snowflake size={22} color="#0ea5e9" />
-            <View style={{ flex: 1 }}>
-              <Text style={z.freezeTitle}>Your {rewardStreak.currentStreak}-day reward streak is at risk</Text>
-              <Text style={z.freezeText}>
-                {rewardStreak.atRiskForDate ? `You missed ${new Date(`${rewardStreak.atRiskForDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}. ` : ''}
-                Freeze it in your wallet before you play the quiz or book a pickup today, or your tier drops to Bronze.
-              </Text>
-            </View>
-            <View style={z.freezeCta}><Text style={z.freezeCtaText}>Freeze</Text></View>
-          </TouchableOpacity>
+          <StreakFreezeBanner
+            streak={rewardStreak}
+            rewardCoins={rewardCoins}
+            onFrozen={() => { setRewardStreak((s) => s && { ...s, freezeAvailable: false }); refreshRef.current(); }}
+          />
         </View>
       )}
 
@@ -930,11 +927,6 @@ const useStyles = makeStyles((c) => ({
 
   // Welcome bonus banner
   welcomeBonusBanner: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 18, padding: 16 },
-  freezeBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, backgroundColor: '#f0f9ff', borderWidth: 1, borderColor: '#bae6fd' },
-  freezeTitle: { color: '#0369a1', fontSize: 14, fontWeight: '900', marginBottom: 2 },
-  freezeText: { color: '#0c4a6e', fontSize: 12.5, fontWeight: '600', lineHeight: 18 },
-  freezeCta: { backgroundColor: '#0ea5e9', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 100 },
-  freezeCtaText: { color: '#ffffff', fontWeight: '800', fontSize: 13 },
   welcomeBonusText: { flex: 1, color: 'white', fontSize: 13, fontWeight: '700', lineHeight: 19 },
 
   // Featured rewards

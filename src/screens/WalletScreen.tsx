@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, makeStyles } from '../theme';
 import { WebFooter } from '../components/shared/WebFooter';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowDownLeft, ArrowUpRight, Heart, History, Clock, Medal, Snowflake, Recycle, Gift, Award, X, ChevronRight, Info, Truck, Trophy, Users } from 'lucide-react-native';
+import { ArrowDownLeft, ArrowUpRight, Heart, History, Clock, Medal, Snowflake, Recycle, Gift, Award, X, ChevronRight, Info } from 'lucide-react-native';
 import { KarmaCoin } from '../components/shared/KarmaCoin';
 import { CoinShower } from '../components/shared/CoinShower';
 import { isDiwaliSeason, isChildrensDay } from '../utils/festive';
@@ -13,10 +13,12 @@ import { DiwaliHeaderDecor, DiwaliCoinRangoli, DiwaliGoldBorder, DiwaliShimmerTe
 import { profileService } from '../services/profile';
 import { streakService, StreakStatus } from '../services/streak';
 import { showRedeemInfoNow, isRedeemLive } from '../utils/redeemInfo';
-import { showAlert } from '../utils/alert';
 import { PICKUP_RATE, STREAK_FREEZE_COST, STREAK_TIERS, tierByName, rupeesFor, formatRupees, LedgerType } from '../utils/streakTiers';
 import { formatNumber } from '../utils/numberFormat';
 import { RewardStreakCalendarModal } from '../components/shared/RewardStreakCalendarModal';
+import { LeagueBadge } from '../components/shared/LeagueBadge';
+import { StreakFreezeBanner } from '../components/shared/StreakFreezeBanner';
+import { StreakLeaguesModal } from '../components/shared/StreakLeaguesModal';
 import { festiveHeaderColors, festiveEdge } from '../theme/festival';
 import { FestiveHeaderDecor, FestiveTicker } from '../components/festive/Festival';
 
@@ -54,7 +56,6 @@ export function WalletScreen({ navigation, route }: any) {
   const [streak, setStreak] = useState<StreakStatus | null>(null);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [freezing, setFreezing] = useState(false);
   const [ledgerPickerVisible, setLedgerPickerVisible] = useState(false);
   const [tierModalVisible, setTierModalVisible] = useState(false);
   const [rewardCalVisible, setRewardCalVisible] = useState(false);
@@ -97,25 +98,6 @@ export function WalletScreen({ navigation, route }: any) {
 
   const rewardRate = streak?.rewardRate ?? 100;
   const tierMeta = tierByName(streak?.tier);
-
-  const handleFreeze = async () => {
-    if (freezing) return;
-    if (rewardCoins < STREAK_FREEZE_COST) {
-      showAlert('Not enough reward coins', `A streak freeze costs ${formatNumber(STREAK_FREEZE_COST)} reward coins. You have ${formatNumber(rewardCoins)}, so you need ${formatNumber(STREAK_FREEZE_COST - rewardCoins)} more.`);
-      return;
-    }
-    setFreezing(true);
-    try {
-      await streakService.purchaseFreeze();
-      showAlert('Streak saved!', 'Your reward streak is protected. Keep it going today with a quiz, a pickup or a referral.');
-      await fetchWalletData();
-    } catch (error: any) {
-      const msg = error?.response?.data?.message;
-      showAlert('Could not freeze streak', msg || 'Please try again.');
-    } finally {
-      setFreezing(false);
-    }
-  };
 
   const goRedeem = (ledger: LedgerType) => {
     setLedgerPickerVisible(false);
@@ -182,9 +164,9 @@ export function WalletScreen({ navigation, route }: any) {
             {kids && <KidsRainbowBorder />}
             <View style={styles.cardTopRow}>
               <Text style={styles.cardLabel}>Total earned</Text>
-              <TouchableOpacity style={styles.tierPill} onPress={() => setTierModalVisible(true)} activeOpacity={0.8} accessibilityLabel={`${tierMeta.name} tier, ${rewardRate} coins = ₹1. Show tier details`}>
-                <View style={[styles.activeDot, { backgroundColor: tierMeta.color }]} />
-                <Text style={styles.activeText}>{tierMeta.name} · {rewardRate}:1</Text>
+              <TouchableOpacity style={styles.tierPill} onPress={() => setTierModalVisible(true)} activeOpacity={0.8} accessibilityLabel={`${tierMeta.name} league, ${rewardRate} coins = ₹1. Show league details`}>
+                <LeagueBadge name={tierMeta.name} size={width < 360 ? 32 : 40} />
+                <Text style={[styles.activeText, width < 360 && { fontSize: 11 }]}>{tierMeta.name} · {rewardRate}:1</Text>
                 <Info size={13} color="rgba(255,255,255,0.85)" />
               </TouchableOpacity>
             </View>
@@ -245,23 +227,8 @@ export function WalletScreen({ navigation, route }: any) {
 
         {/* At-risk / freeze banner — only when a missed day is freeze-eligible */}
         {streak?.freezeAvailable && (
-          <View style={styles.atRiskBanner}>
-            <Snowflake size={20} color="#0ea5e9" />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.atRiskTitle}>Your streak is at risk!</Text>
-              <Text style={styles.atRiskText}>
-                {streak.atRiskForDate ? `You missed ${new Date(`${streak.atRiskForDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}. ` : ''}
-                Freeze it today for {formatNumber(STREAK_FREEZE_COST)} reward coins or it resets to Bronze.
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={[styles.freezeBtn, (freezing || rewardCoins < STREAK_FREEZE_COST) && styles.freezeBtnDisabled]}
-              onPress={handleFreeze}
-              disabled={freezing}
-              activeOpacity={0.85}
-            >
-              {freezing ? <ActivityIndicator color="white" size="small" /> : <Text style={styles.freezeBtnText}>Freeze</Text>}
-            </TouchableOpacity>
+          <View style={styles.freezeWrap}>
+            <StreakFreezeBanner streak={streak} rewardCoins={rewardCoins} onFrozen={fetchWalletData} />
           </View>
         )}
 
@@ -393,9 +360,9 @@ export function WalletScreen({ navigation, route }: any) {
                       <>
                         <Text style={styles.coinInfoLine}>• What: bonus coins for being active, not for items.</Text>
                         <Text style={styles.coinInfoLine}>• How to earn: the daily eco-quiz, referring friends, and other bonuses.</Text>
-                        <Text style={styles.coinInfoLine}>• Value: depends on your streak tier, from {STREAK_TIERS[0].rate} coins = ₹1 ({STREAK_TIERS[0].name}) up to {STREAK_TIERS[STREAK_TIERS.length - 1].rate} coins = ₹1 ({STREAK_TIERS[STREAK_TIERS.length - 1].name}). You're on {tierMeta.name}: {rewardRate} coins = ₹1.</Text>
+                        <Text style={styles.coinInfoLine}>• Value: depends on your streak league, from {STREAK_TIERS[0].rate} coins = ₹1 ({STREAK_TIERS[0].name}) up to {STREAK_TIERS[STREAK_TIERS.length - 1].rate} coins = ₹1 ({STREAK_TIERS[STREAK_TIERS.length - 1].name}). You're in {tierMeta.name}: {rewardRate} coins = ₹1.</Text>
                         <Text style={styles.coinInfoLine}>• Keep your reward streak going: complete a quiz, a pickup or a referral every day. A missed day can be frozen for {formatNumber(STREAK_FREEZE_COST)} reward coins.</Text>
-                        <Text style={styles.coinInfoLine}>• Transfers: they convert by ₹ value, at each person's own tier rate.</Text>
+                        <Text style={styles.coinInfoLine}>• Transfers: they convert by ₹ value, at each person's own league rate.</Text>
                       </>
                     )}
                   </View>
@@ -409,62 +376,11 @@ export function WalletScreen({ navigation, route }: any) {
         </View>
       </Modal>
 
-      {/* Tier ladder explainer */}
-      <Modal visible={tierModalVisible} transparent animationType="fade" onRequestClose={() => setTierModalVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setTierModalVisible(false)} accessibilityLabel="Close" />
-          <View style={[styles.sheet, sheetFit]}>
-            <View style={styles.sheetTitleRow}>
-              <Text style={styles.sheetTitle}>Reward streak & tiers</Text>
-              <TouchableOpacity onPress={() => setTierModalVisible(false)}><X size={22} color={colors.textMuted} /></TouchableOpacity>
-            </View>
-            <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetScrollContent}>
-            <Text style={styles.tierSection}>What is a reward streak?</Text>
-            <Text style={styles.sheetHint}>
-              A daily streak that goes up each day you complete at least one qualifying activity. The longer it runs, the better the rate for your
-              <Text style={{ fontWeight: '800' }}> reward coins</Text>. Pickup coins are always {PICKUP_RATE}:1.
-            </Text>
-            <Text style={styles.tierSection}>How to keep it going</Text>
-            <Text style={styles.sheetHint}>Do at least one of these every day:</Text>
-            {[
-              { Icon: Truck, color: '#f97316', text: 'Complete a scheduled pickup.' },
-              { Icon: Trophy, color: '#9333ea', text: 'Finish the daily eco-quiz.' },
-              { Icon: Users, color: '#2563eb', text: 'Refer a friend who signs up and verifies their account.' },
-            ].map(({ Icon, color, text }) => (
-              <View key={text} style={styles.tierBullet}>
-                <Icon size={15} color={color} strokeWidth={2.5} />
-                <Text style={styles.tierBulletText}>{text}</Text>
-              </View>
-            ))}
-            <Text style={styles.tierNote}>More than one activity on the same day counts as one streak day.</Text>
-            <Text style={styles.tierSection}>Reward tiers and conversion</Text>
-            <View style={styles.tierHeadRow}>
-              <Text style={[styles.tierHead, { width: 78 }]}>Tier</Text>
-              <Text style={[styles.tierHead, { flex: 1 }]}>Streak days</Text>
-              <Text style={styles.tierHead}>Coins = ₹1</Text>
-            </View>
-            <View>
-              {STREAK_TIERS.map((t) => {
-                const active = t.name === tierMeta.name;
-                return (
-                  <View key={t.name} style={[styles.tierRow, active && { backgroundColor: t.bg, borderColor: t.color }]}>
-                    <View style={[styles.tierDot, { backgroundColor: t.color }]} />
-                    <Text style={[styles.tierName, active && { color: t.color }]}>{t.name}</Text>
-                    <Text style={styles.tierDays}>{t.days}</Text>
-                    <Text style={[styles.tierRate, active && { color: t.color }]}>{t.rate}:1</Text>
-                  </View>
-                );
-              })}
-            </View>
-            {streak && (
-              <Text style={styles.tierFooter}>
-                Reward streak: {streak.currentStreak} {streak.currentStreak === 1 ? 'day' : 'days'} · best {streak.longestStreak} days.
-              </Text>
-            )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      <StreakLeaguesModal
+        visible={tierModalVisible}
+        onClose={() => setTierModalVisible(false)}
+        streak={streak}
+      />
 
       <RewardStreakCalendarModal
         visible={rewardCalVisible}
@@ -505,12 +421,11 @@ const useStyles = makeStyles((c) => ({
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)',
     maxWidth: 800, width: '100%', alignSelf: 'center',
   },
-  cardTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  cardLabel: { color: 'rgba(255,255,255,0.6)', fontSize: 13, fontWeight: '700', letterSpacing: 0.3 },
+  cardTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 14 },
+  cardLabel: { flexShrink: 1, color: 'rgba(255,255,255,0.6)', fontSize: 13, fontWeight: '700', letterSpacing: 0.3 },
   unitTag: { color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: '600', letterSpacing: 0.3, marginTop: -2, flexShrink: 0 },
-  tierPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.12)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, gap: 6 },
-  activeDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#86efac' },
-  activeText: { color: 'white', fontSize: 11, fontWeight: '800' },
+  tierPill: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.12)', paddingLeft: 7, paddingRight: 13, paddingVertical: 4, borderRadius: 24, gap: 8 },
+  activeText: { color: 'white', fontSize: 13, fontWeight: '800' },
   balanceRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   diwaliWish: { fontSize: 13.5, fontWeight: '800', marginTop: 12 },
   balanceText: { fontSize: 44, fontWeight: '900', color: 'white', letterSpacing: -1 },
@@ -525,16 +440,7 @@ const useStyles = makeStyles((c) => ({
   walletValue: { color: 'white', fontSize: 22, fontWeight: '900', letterSpacing: -0.5 },
   walletSub: { color: 'rgba(255,255,255,0.55)', fontSize: 11, fontWeight: '600', marginTop: 4 },
 
-  atRiskBanner: {
-    marginTop: 16, marginHorizontal: 16, padding: 14, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: '#f0f9ff', borderWidth: 1, borderColor: '#bae6fd',
-    maxWidth: 800, width: '100%', alignSelf: 'center',
-  },
-  atRiskTitle: { color: '#0369a1', fontSize: 13, fontWeight: '900', marginBottom: 2 },
-  atRiskText: { color: '#0c4a6e', fontSize: 12, fontWeight: '600', lineHeight: 17 },
-  freezeBtn: { backgroundColor: '#0ea5e9', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 100, minWidth: 76, alignItems: 'center' },
-  freezeBtnDisabled: { backgroundColor: '#94a3b8' },
-  freezeBtnText: { color: 'white', fontWeight: '800', fontSize: 13 },
+  freezeWrap: { marginTop: 18, paddingHorizontal: 16, maxWidth: 832, width: '100%', alignSelf: 'center' },
 
   actionRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 10, marginTop: 20, maxWidth: 800, width: '100%', alignSelf: 'center' },
   actionBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: 100, borderWidth: 1.5, backgroundColor: c.surface },
@@ -556,7 +462,7 @@ const useStyles = makeStyles((c) => ({
   txAmountContainer: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   txAmount: { fontSize: 15, fontWeight: '900' },
 
-  // Modals (ledger picker + tier ladder)
+  // Modals (ledger picker + coins explainer)
   // Web: centered dialog. Mobile: bottom sheet.
   modalOverlay: { flex: 1, backgroundColor: c.overlay, justifyContent: Platform.OS === 'web' ? 'center' : 'flex-end', alignItems: 'center', padding: Platform.OS === 'web' ? 20 : 0 },
   sheet: {
@@ -583,16 +489,4 @@ const useStyles = makeStyles((c) => ({
   ledgerName: { fontSize: 15, fontWeight: '800', color: c.text, marginBottom: 2 },
   ledgerMeta: { fontSize: 12, color: c.textMuted, fontWeight: '600' },
 
-  tierRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', gap: 10 },
-  tierDot: { width: 9, height: 9, borderRadius: 5 },
-  tierName: { fontSize: 14, fontWeight: '800', color: c.text, width: 78 },
-  tierDays: { fontSize: 12, color: c.textFaint, fontWeight: '600', flex: 1 },
-  tierRate: { fontSize: 14, fontWeight: '900', color: c.text },
-  tierFooter: { fontSize: 12.5, color: c.primary, fontWeight: '700', marginTop: 14, textAlign: 'center' },
-  tierSection: { fontSize: 13.5, fontWeight: '800', color: c.text, marginTop: 16 },
-  tierBullet: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-  tierBulletText: { flex: 1, fontSize: 12.5, color: c.textMuted, fontWeight: '600', lineHeight: 17 },
-  tierNote: { fontSize: 12, color: c.textMuted, fontWeight: '700', marginTop: 10, backgroundColor: c.surfaceAlt, borderRadius: 10, padding: 10 },
-  tierHeadRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, marginTop: 10, marginBottom: 4 },
-  tierHead: { fontSize: 11, fontWeight: '800', color: c.textFaint, textTransform: 'uppercase', letterSpacing: 0.4 },
 }));

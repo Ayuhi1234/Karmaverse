@@ -216,7 +216,7 @@ export function RedeemScreen({ navigation, route }: any) {
           <Text style={styles.rateNote}>
             {isPickup
               ? `Fixed rate · ${PICKUP_RATE} coins = ₹1`
-              : rateReady ? `${tier ? tier + ' tier · ' : ''}${rate} coins = ₹1` : 'Checking your rate...'}
+              : rateReady ? `${tier ? tier + ' · ' : ''}${rate} coins = ₹1` : 'Checking your rate...'}
           </Text>
         </SafeAreaView>
       </LinearGradient>

@@ -322,7 +322,7 @@ export function TransferScreen({ navigation }: any) {
                 <View style={styles.infoNote}>
                   <Info size={13} color="#0369a1" />
                   <Text style={styles.infoNoteText}>
-                    Reward coins convert by value, at each person's own tier rate. The value stays the same.
+                    Reward coins convert by value, at each person's own league rate. The value stays the same.
                   </Text>
                 </View>
               )}
@@ -373,7 +373,7 @@ export function TransferScreen({ navigation }: any) {
                 {isReward && (
                   <View style={styles.infoNote}>
                     <Info size={13} color="#0369a1" />
-                    <Text style={styles.infoNoteText}>Reward coins convert by value, at each person's own tier rate.</Text>
+                    <Text style={styles.infoNoteText}>Reward coins convert by value, at each person's own league rate.</Text>
                   </View>
                 )}
               </View>

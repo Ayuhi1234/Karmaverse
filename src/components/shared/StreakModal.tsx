@@ -78,7 +78,7 @@ export function StreakModal({ visible, onClose, streak, activeToday = true }: {
         })}
       </View>
 
-      <Text style={s.tip}>A day counts when one of your pickups is completed. Several pickups on the same day count as one day. This streak is separate from your reward tier.</Text>
+      <Text style={s.tip}>A day counts when one of your pickups is completed. Several pickups on the same day count as one day. This streak is separate from your reward league.</Text>
     </StatModal>
   );
 }

@@ -17,6 +17,7 @@ import { resolveAvatar } from '../utils/avatar';
 import { AnimatedPickupCta } from '../components/shared/AnimatedPickupCta';
 import { QuizCalendarModal } from '../components/shared/QuizCalendarModal';
 import { loadQuizDays, QuizDays } from '../utils/quizHistory';
+import { StreakFreezeBanner } from '../components/shared/StreakFreezeBanner';
 import { StreakModal } from '../components/shared/StreakModal';
 import { LaunchDayPopup } from '../components/shared/LaunchDayPopup';
 import { CoachMarkTour, CoachMarkStep } from '../components/shared/CoachMarkTour';
@@ -26,7 +27,7 @@ import { useNotifications } from '../context/NotificationContext';
 import { profileService } from '../services/profile';
 import { getLocalDateStr } from '../utils/quizDate';
 import { bookingService } from '../services/booking';
-import { streakService } from '../services/streak';
+import { streakService, StreakStatus } from '../services/streak';
 import { BACKEND_BASE } from '../services/api';
 import { showRedeemInfoOnce, useRedeemNotice } from '../utils/redeemInfo';
 import { CarbonImpactCard } from '../components/carbon/CarbonImpactCard';
@@ -207,6 +208,9 @@ export function DashboardScreen({ navigation, route }: any) {
     return () => t.stop();
   }, []);
   const [quizHistory, setQuizHistory] = useState<string[]>([]);
+  const [rewardStreak, setRewardStreak] = useState<StreakStatus | null>(null);
+  const [rewardCoins, setRewardCoins] = useState<number | null>(null); // null until known
+  const refreshRef = useRef<() => void>(() => {});
   const [showQuizCal, setShowQuizCal] = useState(false);
   const [showStreak, setShowStreak] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -324,6 +328,7 @@ export function DashboardScreen({ navigation, route }: any) {
           (navigation.getParent() ?? navigation).reset({ index: 0, routes: [{ name: 'Login', params: { verifyPhone: true } }] });
           return;
         }
+        setRewardCoins(profileData.rewardCoins ?? null);
         if (profileData.name) setUserName(String(profileData.name).trim());
         setUserGender(profileData.demographics?.gender || profileData.gender || null);
         setAvatarId(await resolveAvatar(profileData, profileService.updateAvatar));
@@ -373,8 +378,10 @@ export function DashboardScreen({ navigation, route }: any) {
     const fetchPickupStreak = async () => {
       const status = await streakService.getStatus().catch(() => null);
       setStreak(status?.currentStreak ?? 0);
+      setRewardStreak(status);
     };
 
+    refreshRef.current = () => { fetchDashboardData(); fetchPickupStreak(); };
     const unsubscribe = navigation.addListener('focus', () => {
       fetchDashboardData();
       fetchQuizStreak();
@@ -562,6 +569,17 @@ export function DashboardScreen({ navigation, route }: any) {
 
       {/* Notifications-off nudge — links to OS settings when the user turned push off */}
       <NotificationPermissionBanner />
+
+      {/* A missed day can be frozen only today; doing a quiz, pickup or referral first restarts the streak. */}
+      {rewardStreak?.freezeAvailable && (
+        <View style={styles.section}>
+          <StreakFreezeBanner
+            streak={rewardStreak}
+            rewardCoins={rewardCoins}
+            onFrozen={() => { setRewardStreak((s) => s && { ...s, freezeAvailable: false }); refreshRef.current(); }}
+          />
+        </View>
+      )}
 
       {/* Welcome bonus banner — shown once, right after claiming on the scratch card */}
       {showWelcomeBonusBanner && (
