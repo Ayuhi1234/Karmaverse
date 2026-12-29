@@ -21,4 +21,9 @@ export const TESTIMONIALS: Testimonial[] = [
     name: 'Deepak Aggarwal',
     text: 'I explored KarmaVerse and really liked the concept and its potential. … Overall, it’s a promising initiative with great scope for growth.',
   },
+  {
+    id: 'namrata',
+    name: 'Namrata Shrivastava',
+    text: 'My first impression was how clean, refreshing and easy to use the app is. … I especially liked the idea of earning KarmaCoins by doing something good for the environment. … I also enjoyed exploring the sustainability quizzes and the Knowledge Hub. … Overall, I think it’s a thoughtful initiative with a meaningful purpose.',
+  },
 ];
