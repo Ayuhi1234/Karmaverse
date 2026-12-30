@@ -37,7 +37,7 @@ export const TERMS: LegalDoc = {
         'Welcome bonus — 500 KarmaCoins XP once, when you sign up (Early Bird offer, while it runs). It redeems at the same rate as quiz and referral coins.',
         'No cash at pickup — Agents do not pay cash for your material. Every Pickup is rewarded only in KarmaCoins XP, which you can later redeem in the app.',
         'Where we operate — Gurugram, Haryana and nearby areas within 50 km of central Gurugram, at present. The app checks your exact address when you book; bookings outside a live service area cannot be accepted.',
-        'Cashing out — withdraw your coins as money to your own bank account or UPI ID, through RazorpayX. Withdrawals open on the date we announce in the app.',
+        'Cashing out — withdraw your coins as money to your own bank account, through RazorpayX. Withdrawals open on the date we announce in the app.',
         'Rate for quiz, referral & welcome bonus coins — depends on your Streak at the moment you redeem. A verified pickup, the daily quiz, or a successful referral each keep it going.',
         'Rate for pickup coins — always the best rate: 10 coins = ₹1. Your streak does not affect it.',
         'Age — you must be 18 or older to use KarmaVerse.',
@@ -151,15 +151,15 @@ export const TERMS: LegalDoc = {
       ],
     },
     {
-      heading: 'Withdrawals to your bank account or UPI',
+      heading: 'Withdrawals to your bank account',
       body: [
-        'You can withdraw KarmaCoins XP as money to your own bank account or UPI ID. Withdrawals open on the date we announce in the app. Payouts are sent through RazorpayX, our Payment Partner, whose own terms also apply.',
+        'You can withdraw KarmaCoins XP as money to your own bank account. Withdrawals open on the date we announce in the app. Payouts are sent through RazorpayX, our Payment Partner, whose own terms also apply.',
       ],
       bullets: [
-        'Details needed — for a bank account: the account holder name, account number, and IFSC code. For UPI: your UPI ID. Give correct details; we are not responsible for money sent to a wrong account because of details you entered.',
+        'Details needed — the account holder name, account number, and IFSC code. Give correct details; we are not responsible for money sent to a wrong account because of details you entered.',
         'Your own account only — the account must be yours, and the name on it must match the name on your KarmaVerse profile. If it does not match, our team reviews it and may approve or reject it. An account already saved by another User cannot be added, and we may block and review an account that is linked to more than one User.',
         'Adding an account — you confirm it with a one-time code (OTP) sent to your mobile number. RazorpayX or your bank then checks the account, and may send ₹1 to it. A new account can be used 24 hours after it is verified.',
-        'Saved accounts — you can save up to 3 accounts, of which no more than 2 can be bank accounts. Remove one to add another.',
+        'Saved accounts — you can save up to 2 bank accounts. Remove one to add another.',
         'Minimum withdrawal — ₹100 from pickup coins and ₹500 from reward coins (quiz, referral, and welcome bonus coins).',
         'Limits for reward coins — up to ₹2,000 per withdrawal, ₹2,000 a day, and ₹10,000 a calendar month, in Indian Standard Time. These limits do not apply to pickup coins.',
         'One at a time — you can have only one withdrawal in progress. A withdrawal of ₹1,000 or more also needs an OTP.',
