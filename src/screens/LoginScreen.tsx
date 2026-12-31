@@ -1,6 +1,7 @@
 ﻿import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, StatusBar, ScrollView, Platform, KeyboardAvoidingView, Image, Animated, Easing, PanResponder, useWindowDimensions } from 'react-native';
 import { showAlert } from '../utils/alert';
+import { useKeyboardAvoidingEnabled } from '../utils/keyboard';
 import { consumePendingDeepLink } from '../utils/deepLink';
 import { trackEvent } from '../utils/analytics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -299,6 +300,7 @@ export function LoginScreen({ navigation, route }: any) {
   const diwali = isDiwaliSeason();
   const { width: winWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets(); // bottom inset so "Skip for now" clears the Android gesture pill
+  const avoidKeyboard = useKeyboardAvoidingEnabled();
   const { reconnect } = useUserSocket();
   // verifyPhone: sent here by the home screen when a signed-in user still has no
   // verified phone (e.g. the app was closed on the OTP page).
@@ -1872,8 +1874,8 @@ export function LoginScreen({ navigation, route }: any) {
   return (
     <KeyboardAvoidingView
       style={[styles.rootContainer, { backgroundColor: isDark ? colors.bg : ((step === 'demographics' || step === 'referral_bonus' || step === 'welcome_celebration') ? '#f0fdf4' : '#ffffff') }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+      behavior={Platform.OS === 'web' ? undefined : 'padding'}
+      enabled={avoidKeyboard}
     >
       {diwali && !(step === 'demographics' || step === 'referral_bonus' || step === 'welcome_celebration') && <DiwaliBackdrop dark={isDark} />}
       <StatusBar barStyle="light-content" backgroundColor="#064e3b" />

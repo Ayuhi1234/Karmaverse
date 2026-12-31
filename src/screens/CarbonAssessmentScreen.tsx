@@ -10,6 +10,7 @@ import { profileService } from '../services/profile';
 import { CARBON_CATEGORIES, formatKg, formatAssessed, formatPeriod, showCarbonError, bandMeaning, topSources, CO2E_EXPLAINED } from '../utils/carbon';
 import { Field, Draft, FieldValue, UserContext, fieldsToAsk, buildAnswer, readNumber, matchOptions, prefixOptions, typingRules, tooShortMessage, otherQuestionHint, noMatchMessage, yesOrNo, QOption, applyServerQuestions } from '../utils/carbonQuestions';
 import { showAlert } from '../utils/alert';
+import { useKeyboardAvoidingEnabled } from '../utils/keyboard';
 import { useTheme, makeStyles, lightColors } from '../theme';
 import { TopicStepper, useCountUp, Confetti } from '../components/carbon/CarbonVisuals';
 import { EarthBuddy, TypingDots } from '../components/carbon/EarthBuddy';
@@ -72,6 +73,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
   // chat adds the bar's height (0 when there is no bar). iOS keeps its own spacing.
   const insets = useSafeAreaInsets();
   const androidBar = Platform.OS === 'android' ? insets.bottom : 0;
+  const avoidKeyboard = useKeyboardAvoidingEnabled();
   const [ctx, setCtx] = useState<UserContext>({});
   const [phase, setPhase] = useState<Phase>('loading');
   const [resumable, setResumable] = useState<CarbonSession | null>(null);
@@ -645,7 +647,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
         <TopicStepper answered={phase === 'result' ? CARBON_CATEGORY_ORDER : ticked} current={inProgress && !lastTopicAnswered ? category : null} />
       </LinearGradient>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'} enabled={avoidKeyboard}>
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={[styles.thread, !current && androidBar > 0 ? { paddingBottom: 24 + androidBar } : null]}
