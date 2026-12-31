@@ -75,6 +75,14 @@
   to = "/app/index.html"
   status = 200
 
+# A bundle file from an older deploy no longer exists. Answer 404 instead of the page
+# shell, so a tab still on the old version sees a failed load and reloads itself
+# (src/utils/staleBundle.ts) instead of running HTML as JavaScript.
+[[redirects]]
+  from = "/_expo/static/*"
+  to = "/404.html"
+  status = 404
+
 # Real prerendered files (/, /login, /legal/privacy, /legal/terms, /legal/data-deletion) are served as-is —
 # Netlify only falls through to this catch-all for routes with no matching static file,
 # which covers every other in-app screen (all client-side routed via React Navigation).

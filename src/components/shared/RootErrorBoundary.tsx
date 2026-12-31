@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, ScrollView, Platform } from 'react-native';
+import { isStaleBundleError, reloadForNewVersion } from '../../utils/staleBundle';
 
 // Catches any render/lifecycle error in the app tree and shows the actual message
 // and stack on screen, instead of the OS "keeps stopping" crash. This both makes a
@@ -18,6 +19,7 @@ export class RootErrorBoundary extends React.Component<{ children: React.ReactNo
   }
 
   componentDidCatch(error: Error, info: { componentStack?: string }) {
+    if (isStaleBundleError(error) && reloadForNewVersion()) return;
     this.setState({ info: info?.componentStack || null });
     // eslint-disable-next-line no-console
     console.error('[RootErrorBoundary]', error, info?.componentStack);

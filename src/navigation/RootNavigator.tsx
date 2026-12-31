@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import { isStaleBundleError, reloadForNewVersion } from '../utils/staleBundle';
 import { View, ActivityIndicator, StyleSheet, Platform, Linking } from 'react-native';
 import { NavigationContainer, getStateFromPath } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -56,7 +57,10 @@ function lazyScreen<T extends React.ComponentType<any>>(
   loader: () => Promise<any>,
   pick: (m: any) => T,
 ) {
-  const C = lazy(() => loader().then((m) => ({ default: pick(m) })));
+  const C = lazy(() => loader().then((m) => ({ default: pick(m) })).catch((err) => {
+    if (isStaleBundleError(err) && reloadForNewVersion()) return new Promise<never>(() => {});
+    throw err;
+  }));
   return function LazyScreen(props: any) {
     return (
       <Suspense fallback={<AuthLoadingScreen />}>
