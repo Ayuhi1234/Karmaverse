@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { View, Text, ScrollView, TouchableOpacity, StatusBar, Share, Image, Platform } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StatusBar, Image, Platform, GestureResponderEvent } from 'react-native';
+import { anchorOf, shareSheet } from '../utils/share';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronLeft, Share2, Heart, Clock, Lightbulb } from 'lucide-react-native';
 import { getArticleById, ARTICLES, articleThumb } from '../data/articles';
+import { remoteImage } from '../utils/remoteImage';
 import { useTheme, makeStyles } from '../theme';
 import { StatusBarFiller } from '../components/shared/StatusBarFiller';
 import { festiveStatusColor, festivePlainHeader, festiveGhostBtn, festiveHeaderText, hasFestiveHeader } from '../theme/festival';
@@ -42,13 +44,14 @@ export function ArticleDetailScreen({ route, navigation }: any) {
     }).catch(() => {});
   };
 
-  const handleShare = async () => {
+  const handleShare = async (e?: GestureResponderEvent) => {
+    const anchor = anchorOf(e);
     const message = `${article.title} — read it on KarmaVerse: https://karmaverse.earth`;
     try {
       if (Platform.OS === 'web' && (navigator as any)?.share) {
         await (navigator as any).share({ title: article.title, text: message, url: 'https://karmaverse.earth' });
       } else {
-        await Share.share({ message });
+        await shareSheet({ message }, {}, anchor);
       }
     } catch {
       // user dismissed the share sheet — nothing to do
@@ -86,7 +89,7 @@ export function ArticleDetailScreen({ route, navigation }: any) {
           </View>
 
           {/* Hero image */}
-          <Image source={{ uri: article.image }} style={styles.heroImg} resizeMode="cover" />
+          <Image source={remoteImage(article.image)} style={styles.heroImg} resizeMode="cover" />
 
           {/* Intro — slightly larger lead paragraph */}
           <Text style={styles.intro}>{article.intro}</Text>
@@ -134,7 +137,7 @@ export function ArticleDetailScreen({ route, navigation }: any) {
             activeOpacity={0.85}
             onPress={() => navigation.push('ArticleDetail', { id: nextArticle.id })}
           >
-            <Image source={{ uri: articleThumb(nextArticle.image) }} style={styles.nextThumb} resizeMode="cover" />
+            <Image source={remoteImage(articleThumb(nextArticle.image))} style={styles.nextThumb} resizeMode="cover" />
             <View style={{ flex: 1 }}>
               <Text style={styles.nextLabel}>UP NEXT</Text>
               <Text style={styles.nextTitle} numberOfLines={2}>{nextArticle.title}</Text>
