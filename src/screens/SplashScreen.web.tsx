@@ -375,7 +375,7 @@ export function SplashScreen({ navigation, route }: any) {
             {/* Badge */}
             <View style={s.heroBadge}>
               <View style={[s.heroBadgeDot, land?.eyebrow ? { backgroundColor: festiveAccent() } : diwali ? { backgroundColor: '#fbbf24' } : kids && { backgroundColor: '#f472b6' }]} />
-              <Text style={s.heroBadgeText}>{land?.eyebrow ? land.eyebrow : diwali ? <DiwaliShimmerText text="Happy Diwali from KarmaVer$e" /> : kids ? <KidsShimmerText text="Happy Children's Day from KarmaVer$e" /> : 'AI-Powered Sustainability Platform'}</Text>
+              <Text style={s.heroBadgeText}>{land?.eyebrow ? land.eyebrow : diwali ? <DiwaliShimmerText text="Happy Diwali from KarmaVerse" /> : kids ? <KidsShimmerText text="Happy Children's Day from KarmaVerse" /> : 'AI-Powered Sustainability Platform'}</Text>
             </View>
 
             {/* The headline types out character by character. A full-text, invisible
@@ -408,9 +408,9 @@ export function SplashScreen({ navigation, route }: any) {
               </Text>
             ) : (
             <Text style={[s.heroSub, isMobile && { fontSize: 16 }]}>
-              KarmaVer$e rewards every sustainable action — schedule green pickups,
+              KarmaVerse rewards every sustainable action — schedule green pickups,
               sharpen your green knowledge with our AI-powered eco-quiz, and turn it all into
-              KarmaCoins with real, measurable impact.
+              KarmaCoins XP with real, measurable impact.
             </Text>
             )}
 
@@ -453,8 +453,8 @@ export function SplashScreen({ navigation, route }: any) {
             <View style={[s.heroHighlightsRow, isMobile && { flexDirection: 'column' }]}>
               {[
                 { icon: Sprout, title: 'Sustainable actions', desc: 'Complete meaningful eco-friendly activities every day' },
-                { icon: Coins, title: 'Earn KarmaCoins', desc: 'Receive rewards for every verified sustainable contribution' },
-                { icon: Gift, title: 'Redeem rewards', desc: 'Exchange KarmaCoins for products, discounts & experiences' },
+                { icon: Coins, title: 'Earn KarmaCoins XP', desc: 'Receive rewards for every verified sustainable contribution' },
+                { icon: Gift, title: 'Redeem rewards', desc: 'Cash out to your bank account. More reward options coming soon' },
               ].map((h, i) => (
                 <View key={i} style={s.heroHighlightCard}>
                   <View style={s.heroHighlightIconBg}><h.icon size={18} color="#4ade80" /></View>
@@ -488,7 +488,7 @@ export function SplashScreen({ navigation, route }: any) {
             <Text style={s.sectionLabel}>ECOSYSTEM</Text>
             <Text style={[s.sectionTitle, { marginBottom: 16 }, isMobile && { fontSize: 28 }]}>One platform connecting every sustainability stakeholder</Text>
             <Text style={[s.sectionIntro, isMobile && { fontSize: 15 }]}>
-              KarmaVer$e connects citizens, housing societies, schools, corporates, NGOs, recyclers,
+              KarmaVerse connects citizens, housing societies, schools, corporates, NGOs, recyclers,
               pickup partners, and sustainable brands — creating one unified ecosystem where every
               sustainable action generates value.
             </Text>
@@ -525,8 +525,8 @@ export function SplashScreen({ navigation, route }: any) {
               {[
                 { num: '1', icon: Target, color: '#16a34a', bg: '#f0fdf4', title: 'Choose sustainable actions', desc: 'Schedule a free doorstep pickup (Gurugram and nearby, within 50 km), play the eco-quiz, or complete a challenge' },
                 { num: '2', icon: Shield, color: '#0891b2', bg: '#ecfeff', title: 'Complete actions & verify', desc: 'Your action is checked and verified for authenticity' },
-                { num: '3', icon: Coins, color: '#d97706', bg: '#fffbeb', title: 'Earn KarmaCoins', desc: 'Coins are credited to your wallet instantly' },
-                { num: '4', icon: Gift, color: '#e11d48', bg: '#fff1f2', title: 'Redeem rewards', desc: 'Trade coins for products, discounts, or real-world impact' },
+                { num: '3', icon: Coins, color: '#d97706', bg: '#fffbeb', title: 'Earn KarmaCoins XP', desc: 'Coins are credited to your wallet instantly' },
+                { num: '4', icon: Gift, color: '#e11d48', bg: '#fff1f2', title: 'Redeem rewards', desc: 'Cash out your coins to your bank account. Products and discounts coming soon' },
               ].map((step, i) => (
                 <Card key={i} delay={i * 80} style={[s.stepCard, { width: isMobile ? '100%' : '23%', flex: undefined }]}>
                   <View style={[s.stepIconBg, { backgroundColor: step.bg }]}>
@@ -551,8 +551,8 @@ export function SplashScreen({ navigation, route }: any) {
             <View style={[s.rewardsVisualRow, isMobile && { flexDirection: 'column', gap: 20 }]}>
               <View style={{ flex: 1 }}>
                 <Text style={[s.sectionIntro, isMobile && { fontSize: 15 }]}>
-                  A growing marketplace of eco and lifestyle rewards — because doing good should
-                  feel good too.
+                  Cash out your KarmaCoins XP to your bank account today. A marketplace of eco
+                  and lifestyle rewards is on the way — the options below are coming soon.
                 </Text>
               </View>
               <KarmaCoin size={64} glow animated />
@@ -569,6 +569,7 @@ export function SplashScreen({ navigation, route }: any) {
               ].map((r, i) => (
                 <Card key={i} delay={i * 70} style={[s.rewardCard, { width: isMobile ? '100%' : '31%' }]}>
                   <Image source={r.img} resizeMode="cover" style={s.rewardImg} />
+                  <View style={s.soonBadge}><Text style={s.soonBadgeText}>Coming soon</Text></View>
                   <View style={s.rewardBody}>
                     <Text style={s.featTitle}>{r.title}</Text>
                     <Text style={s.featDesc}>{r.desc}</Text>
@@ -604,7 +605,7 @@ export function SplashScreen({ navigation, route }: any) {
                     <ArrowRight size={18} color="#052e16" />
                   </TouchableOpacity>
                 </Animated.View>
-                <Text style={s.carbonFine}>Free. Log in or sign up to save your footprint, track your progress monthly, and earn KarmaCoins & XP for greener actions.</Text>
+                <Text style={s.carbonFine}>Free. Log in or sign up to save your footprint, track your progress monthly, and earn KarmaCoins XP for greener actions.</Text>
               </View>
               {!isMobile && (
                 <View style={s.carbonStat}>
@@ -660,7 +661,7 @@ export function SplashScreen({ navigation, route }: any) {
               <View style={[s.newsHeadRow, isMobile && { flexDirection: 'column', alignItems: 'flex-start', gap: 16 }]}>
                 <View style={{ flex: 1 }}>
                   <Text style={s.sectionLabel}>LATEST NEWS</Text>
-                  <Text style={[s.sectionTitle, { marginBottom: 0 }, isMobile && { fontSize: 28 }]}>KarmaVer$e in the news</Text>
+                  <Text style={[s.sectionTitle, { marginBottom: 0 }, isMobile && { fontSize: 28 }]}>KarmaVerse in the news</Text>
                 </View>
                 <TouchableOpacity style={s.newsAllBtn} onPress={() => navigation.navigate('News')} activeOpacity={0.85}>
                   <Text style={s.newsAllText}>View all news</Text>
@@ -771,7 +772,7 @@ export function SplashScreen({ navigation, route }: any) {
             </View>
           </View>
           <View style={[s.container, s.footerBottom, isMobile && { paddingHorizontal: 20 }]}>
-            <Text style={s.footerCopy}>© 2026 KarmaVer$e by 3R ZeroWaste. All rights reserved.</Text>
+            <Text style={s.footerCopy}>© 2026 KarmaVerse by 3R ZeroWaste. All rights reserved.</Text>
           </View>
         </View>
 
@@ -885,6 +886,8 @@ const s = StyleSheet.create({
   rewardCard: { backgroundColor: 'white', borderRadius: 18, borderWidth: 1, borderColor: '#e2e8f0', overflow: 'hidden', shadowColor: '#0f172a', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.06, shadowRadius: 18, elevation: 3 },
   rewardImg: { width: '100%', height: 140 },
   rewardBody: { padding: 22 },
+  soonBadge: { position: 'absolute', top: 12, right: 12, backgroundColor: '#fef3c7', borderColor: '#fcd34d', borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  soonBadgeText: { fontSize: 11, fontWeight: '800', color: '#92400e', letterSpacing: 0.3 },
   featIconBg: { width: 54, height: 54, borderRadius: 15, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
   featTitle: { fontSize: 20, fontWeight: '800', color: '#0f172a', marginBottom: 7 },
   featDesc: { fontSize: 14.5, color: '#64748b', fontWeight: '500', lineHeight: 22 },

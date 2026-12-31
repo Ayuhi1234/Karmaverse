@@ -23,9 +23,12 @@ import { StatusBarFiller } from '../components/shared/StatusBarFiller';
 import { rememberBooking, cachedBooking } from '../utils/bookingCache';
 import { festival, festiveHeaderColors, festiveEdge, festiveMultiplier, festiveStatusColor } from '../theme/festival';
 import { FestiveHeaderDecor, FestiveOfferChip, FestiveFigure, FestiveStrip, FestiveTree } from '../components/festive/Festival';
+import { remoteImage } from '../utils/remoteImage';
 import { formatNumber } from '../utils/numberFormat';
 
 const CARD_MARGIN = 8;
+// Longest special instruction a booking can carry.
+const INSTRUCTIONS_MAX = 250;
 const GRID_PAD = 12;
 // Columns and card width come from the grid's measured width, not the screen width read
 // once at start-up: on iPad the window can change (rotation, Split View) and fixed-width
@@ -96,7 +99,7 @@ const ALL_ITEMS: CatalogueItem[] = [
   // Smartwatch / wearables disabled until backend seeds them (not in live catalogue yet).
 
   // 2. Mixed E-Waste (kg)
-  { id: 'me1', catId: '2', subCategory: 'Mixed E-waste', unit: 'kg', coins: 300, itemIcon: Cable, image: { uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/97/Keyboards_and_mice_in_pile_of_ewaste.jpg/500px-Keyboards_and_mice_in_pile_of_ewaste.jpg' } },
+  { id: 'me1', catId: '2', subCategory: 'Mixed E-waste', unit: 'kg', coins: 300, itemIcon: Cable, image: remoteImage('https://upload.wikimedia.org/wikipedia/commons/thumb/9/97/Keyboards_and_mice_in_pile_of_ewaste.jpg/500px-Keyboards_and_mice_in_pile_of_ewaste.jpg') },
 
   // 3. Glass (kg) — Broken Glass is not accepted, so it is omitted
   { id: 'gl1', catId: '3', subCategory: 'Beer Bottles', unit: 'kg', coins: 20, itemIcon: Wine, image: require('../../assets/catalogue/beer-bottles.jpg') },
@@ -118,7 +121,7 @@ const ALL_ITEMS: CatalogueItem[] = [
   { id: 'ap3', catId: '5', subCategory: 'Refrigerator (Above 300L)', unit: 'piece', hasCondition: true, coinsWorking: 20000, coinsNotWorking: 5000, itemIcon: Refrigerator, image: require('../../assets/catalogue/fridge-above-300l.jpg') },
   { id: 'ap4', catId: '5', subCategory: 'Refrigerator (Below 300L)', unit: 'piece', hasCondition: true, coinsWorking: 15000, coinsNotWorking: 2500, itemIcon: Refrigerator, image: require('../../assets/catalogue/fridge-below-300l.jpg') },
   { id: 'ap5', catId: '5', subCategory: 'Automatic Washing Machine', unit: 'piece', hasCondition: true, coinsWorking: 10000, coinsNotWorking: 2000, itemIcon: WashingMachine, image: require('../../assets/catalogue/automatic-washing-machine.jpg') },
-  { id: 'ap6', catId: '5', subCategory: 'Semi-Automatic Washing Machine', unit: 'piece', hasCondition: true, coinsWorking: 8000, coinsNotWorking: 1500, itemIcon: WashingMachine, image: { uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/A_collection_of_washing_machines_in_a_laundry_shop.jpg/500px-A_collection_of_washing_machines_in_a_laundry_shop.jpg' } },
+  { id: 'ap6', catId: '5', subCategory: 'Semi-Automatic Washing Machine', unit: 'piece', hasCondition: true, coinsWorking: 8000, coinsNotWorking: 1500, itemIcon: WashingMachine, image: remoteImage('https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/A_collection_of_washing_machines_in_a_laundry_shop.jpg/500px-A_collection_of_washing_machines_in_a_laundry_shop.jpg') },
   { id: 'ap7', catId: '5', subCategory: 'Branded Air Conditioner', unit: 'piece', hasCondition: true, coinsWorking: 80000, coinsNotWorking: 10000, itemIcon: AirVent, image: require('../../assets/catalogue/branded-ac.jpg') },
   { id: 'ap8', catId: '5', subCategory: 'Geyser', unit: 'piece', hasCondition: true, coinsWorking: 10000, coinsNotWorking: 1000, itemIcon: Flame, image: require('../../assets/catalogue/geyser.jpg') },
   { id: 'ap9', catId: '5', subCategory: 'Ceiling Fan', unit: 'piece', hasCondition: true, coinsWorking: 5000, coinsNotWorking: 1050, itemIcon: Fan, image: require('../../assets/catalogue/ceiling-fan.jpg') },
@@ -220,6 +223,24 @@ const rateFor = (item: CatalogueItem, condition?: Condition) =>
 
 // Start hour (24h) of each time slot below — used to decide whether today still
 // has a bookable slot left.
+// Take per-unit rates from the live catalogue so a rate change shows without an app
+// update. Working / Not Working items keep their built-in rates. Returns true if any
+// rate changed.
+function applyLiveRates(catalogue: any[]): boolean {
+  let changed = false;
+  for (const cat of catalogue) {
+    const local = CATEGORIES.find((k) => k.backendName === cat?.category);
+    if (!local) continue;
+    for (const sub of cat?.subCategories || []) {
+      const rate = sub?.karmaCoinsPerUnit;
+      if (typeof rate !== 'number' || rate <= 0) continue;
+      const item = ALL_ITEMS.find((i) => i.catId === local.id && i.subCategory === sub?.name && !i.hasCondition);
+      if (item && item.coins !== rate) { item.coins = rate; changed = true; }
+    }
+  }
+  return changed;
+}
+
 // Edit mode: rebuild the cart from a booking's categories. Lines the catalogue no
 // longer offers can't be shown, so they are kept as they are and sent back unchanged.
 function cartFromBooking(categories: any[]) {
@@ -248,24 +269,6 @@ function ItemImage({ image, Icon, color }: { image?: any; Icon: any; color: stri
     return <Image source={image} style={styles.cardImage} resizeMode="contain" onError={() => setFailed(true)} />;
   }
   return <Icon size={46} color={color} strokeWidth={1.5} opacity={0.8} />;
-}
-
-// Take per-unit rates from the live catalogue so a rate change shows without an app
-// update. Working / Not Working items keep their built-in rates. Returns true if any
-// rate changed.
-function applyLiveRates(catalogue: any[]): boolean {
-  let changed = false;
-  for (const cat of catalogue) {
-    const local = CATEGORIES.find((k) => k.backendName === cat?.category);
-    if (!local) continue;
-    for (const sub of cat?.subCategories || []) {
-      const rate = sub?.karmaCoinsPerUnit;
-      if (typeof rate !== 'number' || rate <= 0) continue;
-      const item = ALL_ITEMS.find((i) => i.catId === local.id && i.subCategory === sub?.name && !i.hasCondition);
-      if (item && item.coins !== rate) { item.coins = rate; changed = true; }
-    }
-  }
-  return changed;
 }
 
 
@@ -497,6 +500,8 @@ export function SchedulePickupScreen({ navigation, route }: any) {
   };
 
   // Cart Logic
+  // An item with a minimum (Battery, 1 kg) starts at that minimum, and stepping
+  // below it removes the item instead of leaving a quantity the backend rejects.
   const updateQuantity = (itemId: string, delta: number) => {
     const min = ALL_ITEMS.find(i => i.id === parseCartKey(itemId).id)?.minQty || 0;
     if (delta > 0 && (cart[itemId] || 0) + delta > MAX_QTY) showQtyNote(itemId, `Maximum ${MAX_QTY} per item`);
@@ -588,10 +593,23 @@ export function SchedulePickupScreen({ navigation, route }: any) {
     return out;
   };
 
+  const belowMinimum = () => {
+    for (const [key, qty] of Object.entries(cart)) {
+      const item = ALL_ITEMS.find(i => i.id === parseCartKey(key).id);
+      if (item?.minQty && qty < item.minQty) return `${item.label || item.subCategory} needs at least ${item.minQty} ${item.unit}.`;
+    }
+    return '';
+  };
+
   const handleSaveEdit = async () => {
     if (!editing || submittingRef.current) return;
     if (Object.keys(cart).length === 0 && !editStart?.kept.length) {
       showAlert('Empty cart', 'Please keep at least one item, or cancel the pickup instead.');
+      return;
+    }
+    const minMsg = belowMinimum();
+    if (minMsg) {
+      showAlert('Add a little more', minMsg);
       return;
     }
     const bookingId = String(editBooking._id || editBooking.id || '');
@@ -633,6 +651,11 @@ export function SchedulePickupScreen({ navigation, route }: any) {
 
     if (Object.keys(cart).length === 0) {
       showAlert("Empty cart", "Please add items to your cart first.");
+      return;
+    }
+    const minMsg = belowMinimum();
+    if (minMsg) {
+      showAlert('Add a little more', minMsg);
       return;
     }
 
@@ -932,7 +955,7 @@ export function SchedulePickupScreen({ navigation, route }: any) {
             </View>
             {cartCalculations.totalCoins < MIN_ORDER_VALUE && (
               <Text style={styles.minOrderHint}>
-                Add {formatNumber(MIN_ORDER_VALUE - cartCalculations.totalCoins)} more KC worth of items to schedule pickup
+                Add {formatNumber(MIN_ORDER_VALUE - cartCalculations.totalCoins)} more KarmaCoins XP worth of items to schedule pickup
               </Text>
             )}
           </View>
@@ -1124,7 +1147,16 @@ export function SchedulePickupScreen({ navigation, route }: any) {
         value={instructions}
         onChangeText={setInstructions}
         multiline
+        maxLength={INSTRUCTIONS_MAX}
       />
+      <View style={styles.counterRow}>
+        <Text style={[styles.counterHint, instructions.length >= INSTRUCTIONS_MAX && { color: '#dc2626' }]}>
+          {instructions.length >= INSTRUCTIONS_MAX ? `You've reached the ${INSTRUCTIONS_MAX}-character limit.` : ''}
+        </Text>
+        <Text style={[styles.counterText, instructions.length >= INSTRUCTIONS_MAX && { color: '#dc2626' }]}>
+          {instructions.length}/{INSTRUCTIONS_MAX}
+        </Text>
+      </View>
 
       <TouchableOpacity 
         style={[styles.submitBtn, isLoading && { opacity: 0.7 }]}
@@ -1306,7 +1338,10 @@ const useStyles = makeStyles((c) => ({
   estimateNote: { fontSize: 11, color: '#d97706', opacity: 0.8, fontWeight: '600', lineHeight: 16 },
   estimateBigCoin: { opacity: 0.8 },
 
-  inputBox: { backgroundColor: c.inputBg, borderRadius: 16, padding: 16, height: 100, textAlignVertical: 'top', color: c.text, fontSize: 14, fontWeight: '500', marginTop: 12, marginBottom: 24, elevation: 1, borderWidth: 1, borderColor: c.border },
+  inputBox: { backgroundColor: c.inputBg, borderRadius: 16, padding: 16, height: 100, textAlignVertical: 'top', color: c.text, fontSize: 14, fontWeight: '500', marginTop: 12, marginBottom: 6, elevation: 1, borderWidth: 1, borderColor: c.border },
+  counterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 20, paddingHorizontal: 4 },
+  counterHint: { flex: 1, fontSize: 12, fontWeight: '600', color: c.textMuted },
+  counterText: { fontSize: 12, fontWeight: '700', color: c.textFaint },
   submitBtn: { backgroundColor: '#15803d', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 18, borderRadius: 16, gap: 10, elevation: 4 },
   submitBtnText: { color: 'white', fontSize: 16, fontWeight: '900' },
 

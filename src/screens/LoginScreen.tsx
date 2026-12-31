@@ -24,8 +24,7 @@ import { StatusBarFiller } from '../components/shared/StatusBarFiller';
 import { PhoneVerifyForm } from '../components/shared/PhoneVerifyForm';
 import { applyOtpInput, OTP_AUTOFILL } from '../utils/otpBoxes';
 import { isValidEmail } from '../utils/email';
-import { isDiwaliSeason, isChildrensDay } from '../utils/festive';
-import { KidsBackdrop, KidsHeaderDecor } from '../components/festive/ChildrensDay';
+import { isDiwaliSeason } from '../utils/festive';
 import { GENDER_OPTIONS, MARITAL_OPTIONS, EMPLOYMENT_OPTIONS, employmentLabel } from '../utils/demographics';
 import { DiwaliHeaderDecor, DiwaliBackdrop } from '../components/festive/Diwali';
 import { ScheduledDeletionModal } from '../components/shared/ScheduledDeletionModal';
@@ -298,7 +297,6 @@ export function LoginScreen({ navigation, route }: any) {
   const styles = useStyles();
   const { colors, isDark } = useTheme();
   const diwali = isDiwaliSeason();
-  const kids = isChildrensDay();
   const { width: winWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets(); // bottom inset so "Skip for now" clears the Android gesture pill
   const { reconnect } = useUserSocket();
@@ -548,11 +546,7 @@ export function LoginScreen({ navigation, route }: any) {
       welcomeBackIfReactivated(res);
     } catch (error: any) {
       if (handleAccountStateError(error)) return;
-      // Dev builds show the underlying reason (e.g. "Network Error", "No token received")
-      // instead of the generic message, so a failed sign-in can be diagnosed.
-      const reason = error?.response?.data?.message || (__DEV__ && error?.message ? `${error.message} (dev detail)` : '');
-      console.error('Google sign-in failed after Google returned a credential:', error?.message, error?.response?.status);
-      showAlert('Google sign-in failed', reason || 'Please try again.');
+      showAlert('Google sign-in failed', error?.response?.data?.message || 'Please try again.');
     } finally {
       setGoogleLoading(false);
     }
@@ -645,10 +639,7 @@ export function LoginScreen({ navigation, route }: any) {
           client_id: GOOGLE_WEB_CLIENT_ID,
           callback: (resp: any) => {
             if (resp?.credential) finishGoogleLogin(resp.credential);
-            else {
-              console.error('Google Identity Services returned no credential:', resp);
-              showAlert('Google sign-in failed', __DEV__ ? 'Google returned no credential (dev detail).' : 'Please try again.');
-            }
+            else showAlert('Google sign-in failed', 'Please try again.');
           },
           log_level: 'debug',
         });
@@ -1134,11 +1125,6 @@ export function LoginScreen({ navigation, route }: any) {
             {diwali && (
               <LinearGradient colors={['#450a0a', '#9a3412']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.diwaliChip}>
                 <Text style={styles.diwaliChipText}>🪔  Happy Diwali</Text>
-              </LinearGradient>
-            )}
-            {kids && (
-              <LinearGradient colors={['#0284c7', '#7c3aed', '#db2777']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.kidsChip}>
-                <Text style={styles.kidsChipText}>Happy Children's Day</Text>
               </LinearGradient>
             )}
             <Text style={styles.title}>Welcome 👋</Text>
@@ -1890,16 +1876,14 @@ export function LoginScreen({ navigation, route }: any) {
       keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
     >
       {diwali && !(step === 'demographics' || step === 'referral_bonus' || step === 'welcome_celebration') && <DiwaliBackdrop dark={isDark} />}
-      {kids && !(step === 'demographics' || step === 'referral_bonus' || step === 'welcome_celebration') && <KidsBackdrop dark={isDark} />}
       <StatusBar barStyle="light-content" backgroundColor="#064e3b" />
       <StatusBarFiller color={festiveStatusColor('#064e3b')} />
 
       <SafeAreaView style={{ flex: 1 }}>
-        <LinearGradient colors={festiveHeaderColors(['#064e3b', '#15803d'])} style={[styles.header, (diwali || kids) && winWidth < 768 && { paddingTop: 44 }, kids && { overflow: 'hidden' }, festiveEdge()]}>
+        <LinearGradient colors={festiveHeaderColors(['#064e3b', '#15803d'])} style={[styles.header, diwali && winWidth < 768 && { paddingTop: 44 }, festiveEdge()]}>
 
           <FestiveHeaderDecor />
           {diwali && <DiwaliHeaderDecor wide={winWidth >= 768} />}
-          {kids && <KidsHeaderDecor wide={winWidth >= 768} />}
           {/* Decorative shapes so the header reads as a designed panel, not a flat block */}
           <View style={[styles.headerCircle, { top: -50, right: -40, width: 160, height: 160, opacity: 0.08 }]} />
           <View style={[styles.headerCircle, { bottom: -60, left: -50, width: 140, height: 140, opacity: 0.06 }]} />
@@ -1995,8 +1979,6 @@ const useStyles = makeStyles((c) => ({
   stepContent: { gap: 14 },
   diwaliChip: { alignSelf: 'center', borderRadius: 100, paddingHorizontal: 12, paddingVertical: 5, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(251,191,36,0.55)' },
   diwaliChipText: { color: '#fde68a', fontSize: 12, fontWeight: '900', letterSpacing: 0.6 },
-  kidsChip: { alignSelf: 'center', borderRadius: 100, paddingHorizontal: 12, paddingVertical: 5, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)' },
-  kidsChipText: { color: '#ffffff', fontSize: 12, fontWeight: '900', letterSpacing: 0.6 },
   scrollStepContent: { paddingHorizontal: 24, paddingBottom: 50, gap: 16 },
   
   title: { fontSize: 24, fontWeight: '900', color: c.text },

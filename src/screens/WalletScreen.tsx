@@ -7,8 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowDownLeft, ArrowUpRight, Heart, History, Clock, Medal, Snowflake, Recycle, Gift, Award, X, ChevronRight, Info, Truck, Trophy, Users } from 'lucide-react-native';
 import { KarmaCoin } from '../components/shared/KarmaCoin';
 import { CoinShower } from '../components/shared/CoinShower';
-import { isDiwaliSeason, isChildrensDay } from '../utils/festive';
-import { KidsBackdrop, KidsHeaderDecor, KidsRainbowBorder, KidsShimmerText } from '../components/festive/ChildrensDay';
+import { isDiwaliSeason } from '../utils/festive';
 import { DiwaliHeaderDecor, DiwaliCoinRangoli, DiwaliGoldBorder, DiwaliShimmerText, useDiwaliOncePerTab, DiwaliBackdrop } from '../components/festive/Diwali';
 import { profileService } from '../services/profile';
 import { streakService, StreakStatus } from '../services/streak';
@@ -41,8 +40,6 @@ export function WalletScreen({ navigation, route }: any) {
   // Bottom sheets stay below the status bar and clear the home indicator; their body scrolls.
   const sheetFit = { maxHeight: Platform.OS === 'web' ? height - 40 : height - insets.top - 24, paddingBottom: Platform.OS === 'web' ? 22 : insets.bottom + 16 };
   const diwali = isDiwaliSeason();
-  const kids = isChildrensDay();
-  const festive = diwali || kids;
   // Diwali: gold coins shower down the first time the wallet opens in a tab.
   const diwaliShower = useDiwaliOncePerTab('kvDiwaliWalletShower') && diwali;
   const [showShower, setShowShower] = useState(diwaliShower);
@@ -155,14 +152,13 @@ export function WalletScreen({ navigation, route }: any) {
         </View>
       )}
       {diwali && <DiwaliBackdrop dark={isDark} />}
-      {kids && <KidsBackdrop dark={isDark} />}
-      <ScrollView ref={scrollRef} style={[styles.container, festive && { backgroundColor: 'transparent' }]} contentContainerStyle={{ paddingBottom: Platform.OS === 'web' ? 0 : 100 }} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} style={[styles.container, diwali && { backgroundColor: 'transparent' }]} contentContainerStyle={{ paddingBottom: Platform.OS === 'web' ? 0 : 100 }} showsVerticalScrollIndicator={false}>
 
         {/* Header — same as home screen: paddingTop 60, same gradient, same radius */}
-        <LinearGradient colors={festiveHeaderColors(['#052e16', '#166534', '#15803d'])} style={[styles.header, festive && { overflow: 'hidden' }, festiveEdge()]}>
+        <LinearGradient colors={festiveHeaderColors(['#052e16', '#166534', '#15803d'])} style={[styles.header, diwali && { overflow: 'hidden' }, festiveEdge()]}>
+
           <FestiveHeaderDecor />
           {diwali && <DiwaliHeaderDecor wide={width >= 768} />}
-          {kids && <KidsHeaderDecor wide={width >= 768} />}
           <View style={styles.titleRow}>
             <Text style={styles.headerTitle}>My wallet</Text>
             <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -179,9 +175,8 @@ export function WalletScreen({ navigation, route }: any) {
           {/* Balance card */}
           <View style={styles.balanceCard}>
             {diwali && <DiwaliGoldBorder />}
-            {kids && <KidsRainbowBorder />}
             <View style={styles.cardTopRow}>
-              <Text style={styles.cardLabel}>Total earned</Text>
+              <Text style={styles.cardLabel}>Available balance</Text>
               <TouchableOpacity style={styles.tierPill} onPress={() => setTierModalVisible(true)} activeOpacity={0.8} accessibilityLabel={`${tierMeta.name} tier, ${rewardRate} coins = ₹1. Show tier details`}>
                 <View style={[styles.activeDot, { backgroundColor: tierMeta.color }]} />
                 <Text style={styles.activeText}>{tierMeta.name} · {rewardRate}:1</Text>
@@ -194,15 +189,13 @@ export function WalletScreen({ navigation, route }: any) {
                 <KarmaCoin size={44} glow animated />
               </View>
               <View>
-                <Text style={styles.balanceText}>{formatNumber(lifetime)}</Text>
+                <Text style={styles.balanceText}>{formatNumber(pickupCoins + rewardCoins)}</Text>
                 <Text style={styles.unitTag} numberOfLines={1}>KarmaCoins XP</Text>
+                <Text style={styles.lifetimeText} numberOfLines={1}>Total earned {formatNumber(lifetime)}</Text>
               </View>
             </View>
-            {kids && (
-              <Text style={styles.diwaliWish}><KidsShimmerText text="Happy Children's Day! Every coin here helped a greener tomorrow." /></Text>
-            )}
             {diwali && (
-              <Text style={styles.diwaliWish}><DiwaliShimmerText text="Shubh Deepavali! May your KarmaCoins keep growing." /></Text>
+              <Text style={styles.diwaliWish}><DiwaliShimmerText text="Shubh Deepavali! May your KarmaCoins XP keep growing." /></Text>
             )}
 
             <View style={styles.cardDivider} />
@@ -508,6 +501,7 @@ const useStyles = makeStyles((c) => ({
   cardTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   cardLabel: { color: 'rgba(255,255,255,0.6)', fontSize: 13, fontWeight: '700', letterSpacing: 0.3 },
   unitTag: { color: 'rgba(255,255,255,0.5)', fontSize: 12, fontWeight: '600', letterSpacing: 0.3, marginTop: -2, flexShrink: 0 },
+  lifetimeText: { color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: '700', marginTop: 4 },
   tierPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.12)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, gap: 6 },
   activeDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#86efac' },
   activeText: { color: 'white', fontSize: 11, fontWeight: '800' },

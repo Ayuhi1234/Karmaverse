@@ -42,7 +42,7 @@ export function ReferralScreen({ navigation }: any) {
     ? window.location.origin
     : 'https://karmaverse.earth';
   const shareUrl = referralCode ? `${frontendOrigin}/login?ref=${referralCode}` : `${frontendOrigin}/`;
-  const shareMsg = `Join KarmaVer$e and we both earn 1,000 KarmaCoins XP! 🌱 Use my referral code ${referralCode}`;
+  const shareMsg = `Join KarmaVerse and we both earn 1,000 KarmaCoins XP! 🌱 Use my referral code ${referralCode}`;
 
   const copyLink = () => {
     const text = `${shareMsg} ${shareUrl}`;
@@ -58,7 +58,7 @@ export function ReferralScreen({ navigation }: any) {
     { key: 'linkedin', label: 'LinkedIn', icon: Linkedin, color: '#0A66C2', url: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}` },
     { key: 'facebook', label: 'Facebook', icon: Facebook, color: '#1877F2', url: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}` },
     { key: 'x', label: 'X', icon: Twitter, color: '#0f172a', url: `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareMsg)}&url=${encodeURIComponent(shareUrl)}` },
-    { key: 'email', label: 'Email', icon: Mail, color: '#ea4335', url: `mailto:?subject=${encodeURIComponent('Join KarmaVer$e')}&body=${encodeURIComponent(shareMsg + '\n\n' + shareUrl)}` },
+    { key: 'email', label: 'Email', icon: Mail, color: '#ea4335', url: `mailto:?subject=${encodeURIComponent('Join KarmaVerse')}&body=${encodeURIComponent(shareMsg + '\n\n' + shareUrl)}` },
     { key: 'instagram', label: 'Instagram', icon: Instagram, color: '#E4405F', url: '' },
     { key: 'copy', label: 'Copy link', icon: Link2, color: '#16a34a', url: '' },
   ];
@@ -67,7 +67,7 @@ export function ReferralScreen({ navigation }: any) {
     setShareOpen(false);
     if (t.key === 'copy') { copyLink(); showAlert('Link copied', 'Your referral link is copied — paste it anywhere!'); return; }
     if (t.key === 'instagram') { copyLink(); showAlert('Link copied', 'Instagram has no direct share — paste the copied link in your story or DM'); return; }
-    if (t.key === 'email') { openEmail({ subject: 'Join KarmaVer$e', body: shareMsg + '\n\n' + shareUrl }); return; }
+    if (t.key === 'email') { openEmail({ subject: 'Join KarmaVerse', body: shareMsg + '\n\n' + shareUrl }); return; }
     if (Platform.OS === 'web') { (window as any).open(t.url, '_blank'); }
     else Linking.openURL(t.url).catch(() => {});
   };
@@ -113,7 +113,7 @@ export function ReferralScreen({ navigation }: any) {
     if (Platform.OS === 'web') {
       const nav: any = typeof navigator !== 'undefined' ? navigator : null;
       if (nav?.share) {
-        try { await nav.share({ title: 'KarmaVer$e', text: shareMsg, url: shareUrl }); return; } catch (_) { /* fall through */ }
+        try { await nav.share({ title: 'KarmaVerse', text: shareMsg, url: shareUrl }); return; } catch (_) { /* fall through */ }
       }
       setShareOpen(true);
       return;

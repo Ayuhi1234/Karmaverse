@@ -9,7 +9,7 @@ import { MapPin, ArrowLeft, Navigation2, Home, Briefcase, MapPinned, Pencil, X }
 import * as Location from 'expo-location';
 import { mapService, MapSuggestion } from '../../services/mapService';
 import { MapPicker } from './MapPicker';
-import { isWithinServiceArea } from '../../utils/serviceArea';
+import { isWithinServiceArea, GURUGRAM_CENTER } from '../../utils/serviceArea';
 import { useTheme, makeStyles } from '../../theme';
 
 export interface AddressDetails {
@@ -43,8 +43,11 @@ function composeFullAddress(
   return full;
 }
 
-// India centroid — used only when no GPS/profile coordinate is available yet.
-const DEFAULT_CENTER: [number, number] = [78.9629, 20.5937];
+// Used only when no GPS/profile coordinate is available yet. This was the India
+// centroid, which at street zoom opened the map on empty land in Madhya Pradesh,
+// outside the service area — Confirm stayed disabled, so a first-time user could
+// only add an address by searching. Start inside the service area instead.
+const DEFAULT_CENTER: [number, number] = [GURUGRAM_CENTER.lon, GURUGRAM_CENTER.lat];
 
 const LABELS = [
   { key: 'Home', icon: Home },
@@ -168,6 +171,27 @@ export function AddressSearch({ visible, onSelect, onCancel, onDismiss, userCoor
         reverseGeocodeCenter(start);
       }
       setMapMounted(true);
+
+      // No coordinate passed in (e.g. first address from Profile): if location
+      // permission was already granted, move to the phone's last known position.
+      // Never prompts — the GPS button still asks when the user wants it.
+      if (start === DEFAULT_CENTER && Platform.OS !== 'web') {
+        let cancelled = false;
+        (async () => {
+          try {
+            const { status } = await Location.getForegroundPermissionsAsync();
+            if (status !== 'granted') return;
+            const loc = await Location.getLastKnownPositionAsync();
+            if (cancelled || !loc) return;
+            const coords: [number, number] = [loc.coords.longitude, loc.coords.latitude];
+            setCenter(coords);
+            reverseGeocodeCenter(coords);
+          } catch {
+            // Stay on the default centre; search and drag still work.
+          }
+        })();
+        return () => { cancelled = true; };
+      }
     } else {
       setMapMounted(false);
     }
@@ -316,6 +340,10 @@ export function AddressSearch({ visible, onSelect, onCancel, onDismiss, userCoor
       setToast('Please enter the receiver name');
       return;
     }
+    if (receiverName.trim().length < 2) {
+      setToast('Receiver name needs at least 2 characters');
+      return;
+    }
     if (!/^[6-9]\d{9}$/.test(receiverPhone.trim())) {
       setToast('Please enter a valid 10-digit receiver mobile number');
       return;
@@ -364,10 +392,10 @@ export function AddressSearch({ visible, onSelect, onCancel, onDismiss, userCoor
               </TouchableOpacity>
             </View>
 
-            <Field label="House / Flat / Block No." required value={houseNo} onChangeText={setHouseNo} placeholder="e.g. 42, Flat 3B" autoFocus />
-            <Field label="Apartment / Building / Society" value={building} onChangeText={setBuilding} placeholder="e.g. Green Valley Apartments" />
-            <Field label="Landmark (optional)" value={landmark} onChangeText={setLandmark} placeholder="e.g. near IIT main gate" />
-            <Field label="Receiver's name" required value={receiverName} onChangeText={setReceiverName} placeholder="Who should the agent ask for?" />
+            <Field label="House / Flat / Block No." required value={houseNo} onChangeText={setHouseNo} placeholder="e.g. 42, Flat 3B" autoFocus maxLength={ADDRESS_LIMITS.houseNo} />
+            <Field label="Apartment / Building / Society (optional)" value={building} onChangeText={setBuilding} placeholder="e.g. Green Valley Apartments" maxLength={ADDRESS_LIMITS.building} />
+            <Field label="Landmark (optional)" value={landmark} onChangeText={setLandmark} placeholder="e.g. near IIT main gate" maxLength={ADDRESS_LIMITS.landmark} />
+            <Field label="Receiver's name" required value={receiverName} onChangeText={setReceiverName} placeholder="Who should the agent ask for?" maxLength={ADDRESS_LIMITS.receiverName} />
             <Field
               label="Receiver's mobile number"
               required
@@ -556,11 +584,15 @@ export function AddressSearch({ visible, onSelect, onCancel, onDismiss, userCoor
   );
 }
 
+// Address field limits (characters). Pasted text longer than this is cut off by
+// maxLength, and the field says so.
+const ADDRESS_LIMITS = { houseNo: 50, building: 80, landmark: 80, receiverName: 50 };
+
 function Field({
-  label, value, onChangeText, placeholder, required, autoFocus, keyboardType, error,
+  label, value, onChangeText, placeholder, required, autoFocus, keyboardType, error, maxLength,
 }: {
   label: string; value: string; onChangeText: (t: string) => void; placeholder?: string;
-  required?: boolean; autoFocus?: boolean; keyboardType?: any; error?: string;
+  required?: boolean; autoFocus?: boolean; keyboardType?: any; error?: string; maxLength?: number;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -577,8 +609,12 @@ function Field({
         placeholderTextColor={colors.textFaint}
         autoFocus={autoFocus}
         keyboardType={keyboardType}
+        maxLength={maxLength}
       />
       {!!error && <Text style={styles.fieldError}>{error}</Text>}
+      {!error && !!maxLength && value.length >= maxLength && (
+        <Text style={styles.fieldHint}>Up to {maxLength} characters.</Text>
+      )}
     </View>
   );
 }
@@ -692,6 +728,7 @@ const useStyles = makeStyles((c) => ({
   required: { color: '#ef4444' },
   fieldInputError: { borderColor: '#ef4444' },
   fieldError: { color: '#dc2626', fontSize: 12, fontWeight: '600', marginTop: 6 },
+  fieldHint: { color: c.textMuted, fontSize: 12, fontWeight: '600', marginTop: 6 },
   fieldInput: {
     backgroundColor: c.inputBg, borderRadius: 12, borderWidth: 1, borderColor: c.border,
     paddingHorizontal: 14, paddingVertical: Platform.OS === 'ios' ? 14 : 11,

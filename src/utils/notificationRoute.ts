@@ -92,7 +92,7 @@ export function routeNotification(data: any, actionIdentifier?: string): void {
   const withdrawalId = data?.withdrawalId || data?.redeemId || data?.redeemRequestId;
   const openTracking = () => nav.navigate('OrderTracking', { bookingId: String(bookingId) });
   const openDetails = () => nav.navigate('BookingDetails', { booking });
-  const openOrders = () => nav.navigate('App', { screen: 'Orders', params: { tab: 'History' } });
+  const openOrders = () => nav.navigate('App', { screen: 'Orders', params: { tab: 'History', at: Date.now() } });
 
   // ── An action button was tapped — route by the button, not the default target. ──
   if (actionIdentifier && actionIdentifier !== DEFAULT_ACTION) {
@@ -119,7 +119,7 @@ export function routeNotification(data: any, actionIdentifier?: string): void {
 
   // ── TRANSACTIONAL — the pickup lifecycle. ──
   const stage = bookingStage(kind, status);
-  if (stage === 'cancelled') { openOrders(); return; }
+  if (stage === 'cancelled') { if (booking) openDetails(); else openOrders(); return; }
   if (booking && stage === 'progress') { openTracking(); return; }
   if (booking && stage === 'completed') { openDetails(); return; }
 

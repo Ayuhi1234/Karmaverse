@@ -6,14 +6,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Package, Truck, CheckCircle2, ChevronRight, Clock, Star } from 'lucide-react-native';
 import { KarmaCoin } from '../components/shared/KarmaCoin';
 import { RatingModal } from '../components/shared/RatingModal';
-import { isDiwaliSeason, isChildrensDay } from '../utils/festive';
-import { bookingStatusLabel, systemCancelNote } from '../utils/bookingStatus';
-import { KidsBackdrop, KidsHeaderDecor, KidsStrip } from '../components/festive/ChildrensDay';
+import { isDiwaliSeason } from '../utils/festive';
 import { DiwaliHeaderDecor, DiwaliStrip, DiwaliBackdrop } from '../components/festive/Diwali';
 import { bookingService } from '../services/booking';
 import { useTheme, makeStyles } from '../theme';
 import { bookingCoins, formatBookingCoins, bookingBoost } from '../utils/bookingCoins';
 import { rememberBooking } from '../utils/bookingCache';
+import { bookingStatusLabel, systemCancelNote } from '../utils/bookingStatus';
 import { useUserSocket } from '../context/UserSocketContext';
 import { festiveHeaderColors, festiveEdge } from '../theme/festival';
 import { FestiveHeaderDecor, FestiveTicker, BoostChip } from '../components/festive/Festival';
@@ -23,14 +22,13 @@ export function OrdersScreen({ navigation, route }: any) {
   const styles = useStyles();
   const { width } = useWindowDimensions();
   const diwali = isDiwaliSeason();
-  const kids = isChildrensDay();
-  const festive = diwali || kids;
   const { colors, isDark } = useTheme();
   const [activeTab, setActiveTab] = useState<'Active' | 'History'>(route?.params?.tab === 'History' ? 'History' : 'Active');
-  // Opened again with a tab (a cancelled-booking push) while Orders was already open.
+  // Opened again with a tab while Orders was already open. `at` changes on every
+  // open, so asking for the same tab twice still switches back to it.
   useEffect(() => {
     if (route?.params?.tab === 'History' || route?.params?.tab === 'Active') setActiveTab(route.params.tab);
-  }, [route?.params?.tab]);
+  }, [route?.params?.tab, route?.params?.at]);
   const [orders, setOrders] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   // Bookings rated this session — gives instant UI feedback before the next refetch
@@ -125,14 +123,13 @@ export function OrdersScreen({ navigation, route }: any) {
   return (
     <View style={styles.rootContainer}>
       {diwali && <DiwaliBackdrop dark={isDark} />}
-      {kids && <KidsBackdrop dark={isDark} />}
       <StatusBar barStyle="light-content" />
-      <ScrollView style={[styles.container, festive && { backgroundColor: 'transparent' }]} contentContainerStyle={{ paddingBottom: Platform.OS === 'web' ? 0 : 100 }} showsVerticalScrollIndicator={false}>
+      <ScrollView style={[styles.container, diwali && { backgroundColor: 'transparent' }]} contentContainerStyle={{ paddingBottom: Platform.OS === 'web' ? 0 : 100 }} showsVerticalScrollIndicator={false}>
 
-        <LinearGradient colors={festiveHeaderColors(['#052e16', '#166534', '#15803d'])} style={[styles.header, festive && { overflow: 'hidden' }, festiveEdge()]}>
+        <LinearGradient colors={festiveHeaderColors(['#052e16', '#166534', '#15803d'])} style={[styles.header, diwali && { overflow: 'hidden' }, festiveEdge()]}>
+
           <FestiveHeaderDecor />
           {diwali && <DiwaliHeaderDecor wide={width >= 768} />}
-          {kids && <KidsHeaderDecor wide={width >= 768} />}
           <View style={styles.headerTop}>
             <Text style={styles.headerSubtitle}>Track your impact</Text>
             <Text style={styles.headerTitle}>My sustainable pickups</Text>
@@ -158,7 +155,6 @@ export function OrdersScreen({ navigation, route }: any) {
 
         <View style={styles.scrollContent}>
           {diwali && <DiwaliStrip onPress={() => navigation.navigate('SchedulePickup')} />}
-          {kids && <KidsStrip onPress={() => navigation.navigate('SchedulePickup')} />}
 
           {isLoading ? (
              <View style={{ marginTop: 40, alignItems: 'center' }}>
