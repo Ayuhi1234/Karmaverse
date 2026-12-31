@@ -4,9 +4,9 @@
   "notices": {
     "redeem": {
       "show": true,
-      "title": "Redemption opens 31 December 🎉",
-      "banner": "From 31 December, cash out your KarmaCoins XP — 10 XP = ₹1. Keep earning till then!",
-      "popup": "From 31 December, your KarmaCoins XP turn into real cash — 10 XP = ₹1.\n\nKeep earning with every sustainable action! ♻️"
+      "title": "Redemption is live",
+      "banner": "Withdraw your KarmaCoins XP to your bank account from Wallet > Redeem.",
+      "popup": "You can now withdraw your KarmaCoins XP to your own bank account.\n\nGo to Wallet > Redeem, add your bank account and choose how much to withdraw."
     }
   },
   "themes": [
